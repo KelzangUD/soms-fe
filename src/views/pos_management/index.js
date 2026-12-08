@@ -6,3 +6,4 @@ export { default as EMIApproval } from "./EMIApproval";
 export { default as CreateEmiCustomer } from "./CreateEmiCustomer";
 export { default as EMIOrganization } from "./EMIOrganization";
 export { default as PricingDetails } from "./PricingDetails";
+export { default as Booking } from "./Booking";

@@ -20,10 +20,19 @@ import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
 import { useReactToPrint } from "react-to-print";
 import { LoaderDialog, Notification } from "../../ui/index";
+import ReportScopePicker, { useReportScope } from "./ReportScopePicker";
+
+const defaultFilters = (user) => ({
+  storeName: user?.regionName, store: user?.storeId, item: "ALL",
+  fromDate: dateFormatterTwo(new Date()), toDate: dateFormatterTwo(new Date()),
+  fieldAssistant: "", fieldAssistantLabel: "ALL", itemNo: "", itemNoLabel: "ALL",
+});
 
 const SalesReturnReport = () => {
+  const scope = useReportScope();
   const sales_return_report_columns = [
     { field: "sl", headerName: "Sl.No", width: 40 },
+    ...(scope.isRegional ? [{ field: "storeName", headerName: "Office", width: 200 }] : []),
     { field: "sales_Type", headerName: "Sales Type", width: 100 },
     {
       field: "customer_name",
@@ -61,28 +70,26 @@ const SalesReturnReport = () => {
   const reactToPrintFn = useReactToPrint({ contentRef });
   const [printData, setPrintData] = useState([]);
   const [regionsOrExtensions, setRegionsOrExtensions] = useState([]);
-  const [details, setDetails] = useState({
-    storeName: userDetails?.regionName,
-    store: userDetails?.storeId,
-    item: "ALL",
-    fromDate: dateFormatterTwo(new Date()),
-    toDate: dateFormatterTwo(new Date()),
-    fieldAssistant: "",
-    fieldAssistantLabel: "ALL",
-    itemNo: "",
-    itemNoLabel: "ALL",
-  });
+  const [details, setDetails] = useState(() => defaultFilters(userDetails));
   const [returnSalesReports, setReturnSalesReports] = useState([]);
   const [isLoading, setIsLoading] = useState(false);
   const [showNotification, setShowNotification] = useState(false);
   const [notificationMessage, setNotificationMessage] = useState("");
   const [severity, setSeverity] = useState("info");
-  const fetchSalesReturnReports = async () => {
+  const mayChooseLocation = ["Administrator", "General Manager", "Marketing Officer",
+    "Regional Manager", "Regional Accountant"].includes(userDetails?.roleName);
+  const fetchSalesReturnReports = async (filters = details, selectedScope = scope) => {
+    if (selectedScope.isRegional ? !selectedScope.regionId : !filters.store) return;
     setIsLoading(true);
     try {
+      const query = new URLSearchParams({
+        ...(selectedScope.isRegional ? { regionId: selectedScope.regionId } : { extension: filters.store }),
+        fromDate: filters.fromDate, toDate: filters.toDate,
+        locator: filters.fieldAssistant, itemNo: filters.itemNo,
+      });
       const res = await Route(
         "GET",
-        `/Report/getSalesReturnReport?extension=${details?.store}&fromDate=${details?.fromDate}&toDate=${details?.toDate}&locator=${details?.fieldAssistant}&itemNo=${details?.itemNo}`,
+        `/Report/getSalesReturnReport?${query}`,
         access_token,
         null,
         null
@@ -99,6 +106,7 @@ const SalesReturnReport = () => {
       setPrintData(
         res?.data?.map((item, index) => ({
           sl: index + 1,
+          ...(selectedScope.isRegional ? { Office: item?.storeName } : {}),
           "Sales Type": item?.sales_Type,
           "Customer Name": item?.customer_name,
           "Customer Number": item?.customer_number,
@@ -124,6 +132,14 @@ const SalesReturnReport = () => {
     } finally {
       setIsLoading(false);
     }
+  };
+  const resetFilters = () => {
+    const defaults = defaultFilters(userDetails);
+    scope.setMode("office");
+    scope.setRegionId("");
+    setDetails(defaults);
+    if (defaults.storeName) fetchLocatorName(defaults.storeName);
+    fetchSalesReturnReports(defaults, { isRegional: false });
   };
   const fetchRegionsOrExtensions = async () => {
     const res = await Route("GET", `/Common/FetchStore`, null, null, null);
@@ -180,6 +196,7 @@ const SalesReturnReport = () => {
       head: [
         [
           "sl",
+          ...(scope.isRegional ? ["Office"] : []),
           "Sales Type",
           "Customer Name",
           "Customer Number",
@@ -200,6 +217,7 @@ const SalesReturnReport = () => {
       ],
       body: printData?.map((item) => [
         item?.sl,
+        ...(scope.isRegional ? [item?.Office] : []),
         item?.["Sales Type"],
         item?.["Customer Name"],
         item?.["Customer Number"],
@@ -241,9 +259,9 @@ const SalesReturnReport = () => {
           >
             <Box sx={{ width: "100%" }}>
               <Grid container spacing={2} alignItems="center">
-                <Grid item container spacing={1} alignItems="center">
-                  <Grid item xs={2}>
-                    <FormControl>
+                <Grid item container spacing={2} alignItems="center">
+                  <Grid item xs={12} sm={6} md={2}>
+                    <FormControl fullWidth>
                       <LocalizationProvider dateAdapter={AdapterDayjs}>
                         <DatePicker
                           label="From Date*"
@@ -254,8 +272,8 @@ const SalesReturnReport = () => {
                       </LocalizationProvider>
                     </FormControl>
                   </Grid>
-                  <Grid item xs={2}>
-                    <FormControl>
+                  <Grid item xs={12} sm={6} md={2}>
+                    <FormControl fullWidth>
                       <LocalizationProvider dateAdapter={AdapterDayjs}>
                         <DatePicker
                           label="To Date*"
@@ -267,7 +285,19 @@ const SalesReturnReport = () => {
                       </LocalizationProvider>
                     </FormControl>
                   </Grid>
-                  <Grid item xs={3}>
+                  <Grid item xs={12} md={4}>
+                    <ReportScopePicker
+                      scope={scope}
+                      token={access_token}
+                      horizontal
+                      disabled={isLoading || !mayChooseLocation}
+                      onChange={() => {
+                        setDetails((prev) => ({ ...prev, storeName: "", store: "",
+                          fieldAssistant: "", fieldAssistantLabel: "ALL" }));
+                        setReturnSalesReports([]);
+                        setPrintData([]);
+                      }}
+                    >
                     <Autocomplete
                       disablePortal
                       options={[
@@ -281,20 +311,18 @@ const SalesReturnReport = () => {
                       value={details?.storeName}
                       onChange={regionOrExtensionHandle}
                       renderInput={(params) => (
-                        <TextField {...params} label="Region/Extension" />
+                        <TextField {...params} label="Office" />
                       )}
-                      disabled={
-                        userDetails?.roleName === "Administrator" ||
-                        userDetails?.roleName === "General Manager" ||
-                        userDetails?.roleName === "Regional Manager" ||
-                        userDetails?.roleName === "Regional Accountant"
-                          ? false
-                          : true
-                      }
+                      disabled={isLoading || !mayChooseLocation}
                     />
+                    </ReportScopePicker>
                   </Grid>
-                  <Grid item xs={2}>
-                    <Autocomplete
+                  <Grid item xs={12} sm={6} md={2}>
+                    {scope.isRegional ? (
+                      <TextField fullWidth label="Locator" value={details.fieldAssistant} placeholder="ALL"
+                        onChange={(event) => setDetails((prev) => ({ ...prev, fieldAssistant: event.target.value }))}
+                      />
+                    ) : <Autocomplete
                       disablePortal
                       options={[
                         ...(locatorsNameList?.map((item) => ({
@@ -307,9 +335,9 @@ const SalesReturnReport = () => {
                       renderInput={(params) => (
                         <TextField {...params} label="Field Assistant" />
                       )}
-                    />
+                    />}
                   </Grid>
-                  <Grid item xs={2}>
+                  <Grid item xs={12} sm={6} md={2}>
                     <Autocomplete
                       disablePortal
                       options={[
@@ -326,13 +354,15 @@ const SalesReturnReport = () => {
                       )}
                     />
                   </Grid>
-                  <Grid item xs={1}>
+                  <Grid item xs={12} sx={{ display: "flex", gap: 1 }}>
                     <Button
                       variant="contained"
-                      onClick={fetchSalesReturnReports}
+                      onClick={() => fetchSalesReturnReports()}
+                      disabled={isLoading || (scope.isRegional ? !scope.regionId : !details.store)}
                     >
                       Search
                     </Button>
+                    <Button variant="outlined" disabled={isLoading} onClick={resetFilters}>Reset</Button>
                   </Grid>
                 </Grid>
                 <Grid

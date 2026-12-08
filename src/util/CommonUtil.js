@@ -1,7 +1,23 @@
+import { canViewWarrantyReport } from "./PermissionUtil";
+
 // ======================================================= Menu List Filter ==============================================
 export const menuListFilter = (menu, privileges) => {
-  return privileges
-    ?.map((privilege, index) => {
+  let visiblePrivileges = privileges || [];
+  if (canViewWarrantyReport(visiblePrivileges)) {
+    const warranty = visiblePrivileges.find((entry) => entry.module === "Warranty Management");
+    const reportOrder = visiblePrivileges.find((entry) => entry.module === "Reports")?.order;
+    const warrantyWithReport = {
+      ...warranty,
+      module: "Warranty Management",
+      order: warranty?.order ?? reportOrder ?? 0,
+      pagesWithPermissions: { ...warranty?.pagesWithPermissions, "Warranty Report": ["View"] },
+    };
+    visiblePrivileges = warranty
+      ? visiblePrivileges.map((entry) => entry === warranty ? warrantyWithReport : entry)
+      : [...visiblePrivileges, warrantyWithReport];
+  }
+  return visiblePrivileges
+    .map((privilege) => {
       // Find the menu item that matches the privilege module
       const matchedModule = menu?.find(
         (menuItem) => privilege?.module === menuItem?.module
@@ -16,7 +32,6 @@ export const menuListFilter = (menu, privileges) => {
 
         return {
           ...matchedModule,
-          itemNumber: index, // Dynamically assign itemNumber based on index
           nestedItems: filteredNestedItems,
           order: privilege.order, // Add order property to maintain the sequence
         };
@@ -24,7 +39,8 @@ export const menuListFilter = (menu, privileges) => {
       return null;
     })
     .filter(Boolean) // Filter out null values
-    .sort((a, b) => a.order - b.order); // Sort items based on the order property
+    .sort((a, b) => a.order - b.order)
+    .map((item, itemNumber) => ({ ...item, itemNumber }));
 };
 
 // ========================================================== DATE FORMATOR =================================================

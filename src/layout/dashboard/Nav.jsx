@@ -269,7 +269,7 @@ const Nav = () => {
                         </ListItemIcon>
                         <ListItemText style={{ marginLeft: -26 }}>
                           <Typography variant="body2">
-                            {nestedItem?.page}
+                            {nestedItem?.label || nestedItem?.page}
                           </Typography>
                         </ListItemText>
                       </ListItemButton>

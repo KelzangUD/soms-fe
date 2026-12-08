@@ -8,7 +8,8 @@ import {
   EMIApproval,
   CreateEmiCustomer,
   EMIOrganization,
-  PricingDetails
+  PricingDetails,
+  Booking
 } from "../../views/pos_management/index";
 
 const POSManagement = () => {
@@ -23,6 +24,7 @@ const POSManagement = () => {
         <Route path="/emi-approval" element={<EMIApproval />} />
         <Route path="/emi-organization" element={<EMIOrganization />} />
         <Route path="/pricing-details" element={<PricingDetails />} />
+        <Route path="/booking" element={<Booking />} />
       </Routes>
     </>
   );

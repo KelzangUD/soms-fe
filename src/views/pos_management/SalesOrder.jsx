@@ -22,6 +22,7 @@ import AddBoxIcon from "@mui/icons-material/AddBox";
 import FileUploadIcon from "@mui/icons-material/FileUpload";
 import FileDownloadIcon from "@mui/icons-material/FileDownload";
 import AddLineItem from "./AddLineItem";
+import WarrantyRepairIntake from "./WarrantyRepairIntake";
 import EditLineItem from "./EditLineItem";
 import {
   Notification,
@@ -1720,4 +1721,6 @@ const SalesOrder = () => {
   );
 };
 
-export default SalesOrder;
+export default function SalesOrderScreen({ mode }) {
+  return mode === "warrantyRepair" ? <WarrantyRepairIntake /> : <SalesOrder />;
+}
