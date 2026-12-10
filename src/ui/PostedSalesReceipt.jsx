@@ -1,8 +1,152 @@
-import React from "react";
+import React, { useEffect, useRef, useState } from "react";
+import { Alert, Button, CircularProgress, Stack } from "@mui/material";
+import { useReactToPrint } from "react-to-print";
+import Route from "../routes/Route";
 
-const PostedSalesReceipt = () => {
+const repairReceiptValue = (receipt, keys) => {
+  const normalized = (value) => String(value).replace(/[^a-z0-9]/gi, "").toLowerCase();
+  const wanted = new Set(keys.map(normalized));
+  const queue = [receipt];
+  const seen = new Set();
+  while (queue.length) {
+    const current = queue.shift();
+    if (!current || typeof current !== "object" || seen.has(current)) continue;
+    seen.add(current);
+    if (Array.isArray(current)) { queue.push(...current); continue; }
+    for (const key of keys) if (current[key] != null && current[key] !== "") return current[key];
+    const found = Object.entries(current).find(([key, value]) => wanted.has(normalized(key)) && value != null && value !== "");
+    if (found) return found[1];
+    queue.push(...Object.values(current).filter((value) => value && typeof value === "object"));
+  }
+  return null;
+};
+
+const receiptAmount = (value) => {
+  if (value == null || value === "") return "—";
+  const amount = Number(value);
+  return Number.isFinite(amount) ? amount.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : value;
+};
+
+function RepairPostedReceipt({ receiptData }) {
+  const contentRef = useRef(null);
+  const posNo = repairReceiptValue(receiptData, ["posNo", "posNumber", "receiptNo"]);
+  const print = useReactToPrint({ contentRef, documentTitle: `Repair-Invoice-${posNo || "Receipt"}` });
+  const lines = repairReceiptValue(receiptData, ["itemDetails", "lines", "itemLines", "lineItems", "receiptLines"]);
+  const items = Array.isArray(lines) ? lines : [];
+  const noCharge = String(repairReceiptValue(receiptData, ["receiptType"]) || "").toUpperCase() === "NO CHARGE";
+  const receiptLabel = repairReceiptValue(receiptData, ["receiptType", "status"]);
+  const customerName = repairReceiptValue(receiptData, ["customerName", "customer_name"]);
+  const customerMobile = repairReceiptValue(receiptData, ["customerMobileNo", "mobileNo", "mobileNumber", "phone"]);
+  const customerCid = repairReceiptValue(receiptData, ["customerCid", "customerCID", "cid"]);
+  const billingOffice = repairReceiptValue(receiptData, ["billingOffice", "billing", "storeName", "officeName"]);
+  const cashier = repairReceiptValue(receiptData, ["cashier", "cashierName", "createdBy", "createdByName"]);
+  const receiptDate = repairReceiptValue(receiptData, ["receiptDate", "postingDate", "rechargeDate", "date"]);
+  const gross = receiptData?.grossTotal ?? repairReceiptValue(receiptData, ["grossAmount", "grossPayable"]);
+  const discount = receiptData?.discount;
+  const gst = receiptData?.tax ?? repairReceiptValue(receiptData, ["totalGstAmount", "totalGSTAmount", "totalGst", "gstTotal", "totalTaxAmount", "gstAmount"]);
+  const serviceCharge = repairReceiptValue(receiptData, ["serviceCharge", "serviceFee", "serviceChargeAmount"]);
+  const serviceChargeGst = repairReceiptValue(receiptData, ["serviceChargeGst", "serviceChargeGST", "serviceChargeGstAmount", "serviceFeeGst"]);
+  const payable = receiptData?.totalAmount ?? repairReceiptValue(receiptData, ["netAmount", "netPayable", "payable", "totalPayable"]);
+  const paymentRows = Array.isArray(receiptData?.paymentDetails) ? receiptData.paymentDetails : [];
+  const totalPayment = receiptData?.totalPayment;
+  return <>
+    <Stack direction="row" spacing={1} justifyContent="flex-end" sx={{ mb: 1, "@media print": { display: "none" } }}>
+      <Button variant="contained" onClick={print}>Print Invoice</Button>
+      <Button variant="outlined" onClick={print}>Reprint Invoice</Button>
+    </Stack>
+    <div ref={contentRef} style={{ width: "380px", padding: "0", lineHeight: "1.5", color: "#000", background: "#fff", fontFamily: "Arial, sans-serif", fontSize: "12px" }}>
+      <div style={{ textAlign: "center" }}>
+        <h3>{repairReceiptValue(receiptData, ["companyName", "company", "billingOffice", "officeName"]) || "Tashi InfoComm Limited"}</h3>
+        <p>{customerName || "—"}</p>
+        <h4>Tax Invoice/{receiptLabel || (noCharge ? "NO CHARGE" : "REPAIR")}</h4>
+      </div>
+      <hr style={{ border: "1px dashed #000" }} />
+      <p>Receipt No: {posNo || "—"}</p>
+      <p>Receipt Date: {receiptDate || "—"}</p>
+      <p>Customer Name: {customerName || "—"}</p>
+      <p>Mobile: {customerMobile || "—"}</p>
+      <p>CID: {customerCid || "—"}</p>
+      <p>Billing Office: {billingOffice || "—"}</p>
+      <p>Cashier: {cashier || "—"}</p>
+      <hr style={{ border: "1px dashed #000" }} />
+      <table style={{ width: "100%", borderCollapse: "collapse", tableLayout: "fixed" }}>
+        <thead><tr>{["Description", "Qty", "Serial", "Item price", "Item GST", "Service", "Service GST", "Line total"]
+          .map((heading) => <th key={heading} style={{ borderBottom: "1px solid #000", textAlign: "left", padding: "3px 2px", fontSize: "9px" }}>{heading}</th>)}</tr></thead>
+        <tbody>{items.map((item, index) => <tr key={`${item.itemNumber || item.itemNo || item.itemCode || index}`}>
+          <td style={{ borderBottom: "1px dashed #777", padding: "4px 2px", overflowWrap: "anywhere" }}>
+            {item.description || item.productName || item.itemName || item.itemDescription || "—"}
+            {(item.itemNumber || item.itemNo || item.itemCode) && <div>{item.itemNumber || item.itemNo || item.itemCode}</div>}
+          </td>
+          <td style={{ borderBottom: "1px dashed #777", padding: "4px 2px" }}>{item.quantity ?? item.qty ?? "—"}</td>
+          <td style={{ borderBottom: "1px dashed #777", padding: "4px 2px", overflowWrap: "anywhere" }}>{item.serialNumber || item.serialNo || "—"}</td>
+          <td style={{ borderBottom: "1px dashed #777", padding: "4px 2px", textAlign: "right" }}>{receiptAmount(item.itemPrice)}</td>
+          <td style={{ borderBottom: "1px dashed #777", padding: "4px 2px", textAlign: "right" }}>{receiptAmount(item.itemGst)}</td>
+          <td style={{ borderBottom: "1px dashed #777", padding: "4px 2px", textAlign: "right" }}>{receiptAmount(item.serviceCharge)}</td>
+          <td style={{ borderBottom: "1px dashed #777", padding: "4px 2px", textAlign: "right" }}>{receiptAmount(item.serviceChargeGst)}</td>
+          <td style={{ borderBottom: "1px dashed #777", padding: "4px 2px", textAlign: "right" }}>{receiptAmount(item.line_ItmAmt)}</td>
+        </tr>)}</tbody>
+      </table>
+      <p>Gross Total (Nu): {receiptAmount(gross)}</p>
+      <p>Discount (Nu): {receiptAmount(discount)}</p>
+      <p>Total GST (Nu): {receiptAmount(gst)}</p>
+      {paymentRows.length > 0 && <>
+        <hr style={{ border: "1px dashed #000" }} />
+        <p><strong>Payments</strong></p>
+        {paymentRows.map((payment, index) => {
+          const method = [payment.paymentMethod, payment.paymentTypeName, payment.paymentTypeDescription,
+            payment.paymentMode, payment.typeName, payment.type, payment.paymentType]
+            .find((value) => value != null && String(value).trim() !== "" && !/^\d+$/.test(String(value).trim()));
+          return <p key={index}>{method || "Payment"}: {receiptAmount(payment.paymentAmount ?? payment.amount)}</p>;
+        })}
+      </>}
+      {totalPayment != null && <p>Total Payment (Nu): {receiptAmount(totalPayment)}</p>}
+      <hr style={{ border: "1px dashed #000" }} />
+      <p><strong>Net Amount (Nu): {receiptAmount(payable)}</strong></p>
+      <hr style={{ border: "1px dashed #000" }} />
+      <p align="center">Address: P.O.Box No#1502, Norzin Lam, Thimphu</p>
+      <p align="center">Phone: +975-77889977 www.tashicell.com</p>
+    </div>
+  </>;
+}
+
+function RepairPostedReceiptRoute({ posNo }) {
+  const [receiptData, setReceiptData] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [attempt, setAttempt] = useState(0);
+
+  useEffect(() => {
+    let active = true;
+    setLoading(true);
+    setError("");
+    Route("GET", `/Receipt/fetchPaymentDetails?receiptNo=${encodeURIComponent(posNo)}`,
+      localStorage.getItem("access_token"), null, null, "application/json", undefined,
+      { redirectOnForbidden: false })
+      .then((response) => {
+        if (!active) return;
+        if (response?.status === 200) setReceiptData(response.data);
+        else setError(response?.response?.data?.message || `Unable to load repair receipt (HTTP ${response?.response?.status || "unknown"}).`);
+      })
+      .catch(() => { if (active) setError("Unable to load repair receipt. Check your connection and retry."); })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [posNo, attempt]);
+
+  if (loading) return <Stack alignItems="center" sx={{ p: 4 }}><CircularProgress /></Stack>;
+  if (error) return <Stack spacing={2} sx={{ p: 2, maxWidth: 520, mx: "auto" }}>
+    <Alert severity="error">{error}</Alert>
+    <Button variant="contained" onClick={() => { setReceiptData(null); setLoading(true); setAttempt((value) => value + 1); }}>
+      Retry receipt
+    </Button>
+  </Stack>;
+  return <RepairPostedReceipt receiptData={receiptData} />;
+}
+
+const PostedSalesReceipt = ({ receiptData, showRepairPrintActions = false }) => {
+  if (receiptData && showRepairPrintActions) return <RepairPostedReceipt receiptData={receiptData} />;
   const queryParams = new URLSearchParams(window.location.search);
   const applicationNo = queryParams.get("applicationNo");
+  if (/^RP\/[^/]+\/\d{4}\/\d{5}$/i.test(applicationNo || "")) return <RepairPostedReceiptRoute posNo={applicationNo} />;
 
   // Retrieve full data from sessionStorage
   const salesOrderData = JSON.parse(localStorage.getItem("salesOrderData"));

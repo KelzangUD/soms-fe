@@ -12,8 +12,7 @@ import autoTable from "jspdf-autotable";
 
 const pageSize = 20;
 const allOffices = { id: "ALL", label: "All offices" };
-const appliedFilters = ({ storeId, ...dates }) =>
-  storeId === allOffices.id ? dates : { ...dates, storeId };
+const appliedFilters = ({ storeId, ...dates }) => ({ ...dates, storeId });
 const saveBlob = (blob, filename) => {
   const url = URL.createObjectURL(blob);
   const link = window.document.createElement("a");
@@ -83,8 +82,9 @@ function SaleDocument({ title, document }) {
 
 export default function WarrantyReplacementHistory() {
   const [stores, setStores] = useState([]);
+  const [canSelectAll, setCanSelectAll] = useState(false);
   const [regionName, setRegionName] = useState("");
-  const [filters, setFilters] = useState({ storeId: allOffices.id, fromDate: "", toDate: "" });
+  const [filters, setFilters] = useState({ storeId: "", fromDate: "", toDate: "" });
   const [search, setSearch] = useState(null);
   const [page, setPage] = useState(0);
   const [report, setReport] = useState(null);
@@ -102,8 +102,15 @@ export default function WarrantyReplacementHistory() {
     api.getHistoryFilters().then((response) => {
       if (!active) return;
       if (response?.status === 200) {
-        const defaults = { storeId: allOffices.id, fromDate: response.data.today, toDate: response.data.today };
-        setStores(response.data.stores ?? []);
+        const availableStores = response.data.stores ?? [];
+        const allowAll = response.data.canSelectAllInScope === true;
+        const defaults = {
+          storeId: allowAll ? allOffices.id : String(availableStores[0]?.storeId ?? ""),
+          fromDate: response.data.today,
+          toDate: response.data.today,
+        };
+        setCanSelectAll(allowAll);
+        setStores(availableStores);
         setRegionName(response.data.regionName ?? "");
         setFilters(defaults);
         setSearch(defaults);
@@ -203,10 +210,11 @@ export default function WarrantyReplacementHistory() {
     }
   };
 
-  const officeOptions = [allOffices, ...stores.map(({ storeId, storeName }) => ({
+  const officeOptions = [...(canSelectAll ? [allOffices] : []), ...stores.map(({ storeId, storeName }) => ({
     id: storeId, label: storeName,
   }))];
-  const selectedOffice = officeOptions.find((office) => office.id === filters.storeId) ?? allOffices;
+  const selectedOffice = officeOptions.find((office) => String(office.id) === String(filters.storeId))
+    ?? (canSelectAll ? allOffices : officeOptions[0] ?? null);
 
   return <Stack spacing={2} sx={{ p: 2 }}>
     <Title title="Warranty Replacement History" />

@@ -1,106 +1,163 @@
-import React, { useEffect, useState } from "react";
-import { Dialog, DialogActions, DialogContent, DialogTitle, Typography,
-  Alert, Autocomplete, Box, Button, LinearProgress, Pagination, Stack, Table, TableBody,
-  TableCell, TableHead, TableRow, TextField,
+import React, { useEffect, useMemo, useState } from "react";
+import {
+  Alert, Box, Button, CircularProgress, Collapse, IconButton, LinearProgress,
+  MenuItem, Pagination, Stack, Table, TableBody, TableCell, TableHead, TableRow, TextField,
+  Tooltip, Typography,
 } from "@mui/material";
+import KeyboardArrowDownIcon from "@mui/icons-material/KeyboardArrowDown";
+import KeyboardArrowUpIcon from "@mui/icons-material/KeyboardArrowUp";
+import FileDownloadIcon from "@mui/icons-material/FileDownload";
 import Route from "../../routes/Route";
 import { Title } from "../../ui";
 import { warrantyError } from "../../services/warrantyReplacementService";
 
 const base = "/warranty-repair/report";
-const fields = [
-  ["repairReference", "Repair Reference"], ["qclReference", "QCL Reference"], ["office", "Office"],
-  ["postingDate", "Posting Date"], ["originalPosNo", "Original POS"], ["newPosNo", "New Retail POS"],
-  ["originalDevice", "Original Device"], ["outcome", "Outcome"], ["chargeDecision", "Charge Decision"],
-  ["finalPayable", "Final Payable (Nu)"],
-];
-const empty = { officeId: "", fromDate: "", toDate: "" };
-const allOffices = { id: "ALL", name: "All offices" };
 const pageSize = 20;
-const get = (path, responseType) => Route("GET", base + path, localStorage.getItem("access_token"),
+const emptyFilters = { storeId: "", fromDate: "", toDate: "" };
+const request = (path, responseType) => Route("GET", path, localStorage.getItem("access_token"),
   null, null, "application/json", responseType, { redirectOnForbidden: false });
-const query = ({ officeId, fromDate, toDate }) => {
-  const params = new URLSearchParams({ fromDate, toDate });
-  if (officeId !== allOffices.id && officeId !== "" && officeId != null) params.set("officeId", officeId);
-  return params;
+const storesFrom = (filters) => (filters?.offices || filters?.stores || []).map((store) => ({
+  storeId: String(store.storeId ?? store.id),
+  storeName: store.storeName ?? store.name ?? "",
+})).filter((store) => store.storeId && store.storeId !== "undefined" && store.storeName);
+const money = (value) => value == null || value === "" || !Number.isFinite(Number(value))
+  ? "—" : `Nu ${Number(value).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+const dateDisplay = (value) => {
+  if (!value) return "—";
+  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(value));
+  return match ? `${match[1]}/${match[2]}/${match[3]}` : value;
 };
-const format = (key, value) => {
-  if (value == null) return "—";
-  if (key === "finalPayable") return Number(value).toLocaleString(undefined, {
-    minimumFractionDigits: 2, maximumFractionDigits: 2,
-  });
-  if (key === "outcome" || key === "chargeDecision") return String(value).replace(/_/g, " ");
-  return value;
+const filenameFrom = (disposition) => {
+  const utf8 = /filename\*=UTF-8''([^;]+)/i.exec(disposition || "")?.[1];
+  if (utf8) {
+    try { return decodeURIComponent(utf8.trim()); } catch { /* Try the plain filename. */ }
+  }
+  const plain = /(?:^|;)\s*filename\s*=\s*(?:"([^"]+)"|([^;]+))/i.exec(disposition || "");
+  return (plain?.[1] || plain?.[2])?.trim() || "retail-repair-report.xlsx";
 };
+const display = (value) => value == null || value === "" ? "—" : value;
+
+function RepairLines({ lines }) {
+  return <Box sx={{ overflowX: "auto", px: 2, pb: 2 }}>
+    <Table size="small" aria-label="Repair invoice lines" sx={{ minWidth: 1050, bgcolor: "background.paper" }}>
+      <TableHead><TableRow sx={{ bgcolor: "action.hover" }}>
+        {["Item Code", "Item Name", "Quantity", "Item MOP", "Service Charge", "Item GST",
+          "Service Charge GST", "Line GST", "Line Net Amount"].map((heading) =>
+          <TableCell key={heading} align={heading === "Item Name" || heading === "Item Code" ? "left" : "right"}
+            sx={{ fontWeight: 700, whiteSpace: "nowrap" }}>{heading}</TableCell>)}
+      </TableRow></TableHead>
+      <TableBody>{lines.length ? lines.map((line, index) => <TableRow key={`${line.itemCode || "line"}-${index}`}>
+        <TableCell>{display(line.itemCode)}</TableCell>
+        <TableCell>{display(line.itemName)}</TableCell>
+        <TableCell align="right">{display(line.quantity)}</TableCell>
+        <TableCell align="right">{money(line.itemMop)}</TableCell>
+        <TableCell align="right">{money(line.serviceCharge)}</TableCell>
+        <TableCell align="right">{money(line.itemGst)}</TableCell>
+        <TableCell align="right">{money(line.serviceChargeGst)}</TableCell>
+        <TableCell align="right">{money(line.lineGst)}</TableCell>
+        <TableCell align="right">{money(line.lineNetAmount)}</TableCell>
+      </TableRow>) : <TableRow><TableCell colSpan={9}>
+        <Typography variant="body2" color="text.secondary">No invoice lines were returned.</Typography>
+      </TableCell></TableRow>}</TableBody>
+    </Table>
+  </Box>;
+}
 
 export default function RetailRepairReport() {
   const [options, setOptions] = useState(null);
-  const [form, setForm] = useState(empty);
+  const [filters, setFilters] = useState(emptyFilters);
   const [applied, setApplied] = useState(null);
   const [page, setPage] = useState(0);
-  const [results, setResults] = useState(null);
-  const [loading, setLoading] = useState(true);
+  const [report, setReport] = useState(null);
+  const [loadingFilters, setLoadingFilters] = useState(true);
+  const [loading, setLoading] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [error, setError] = useState("");
-  const [attachmentView, setAttachmentView] = useState(null);
   const [exportError, setExportError] = useState("");
+  const [expanded, setExpanded] = useState(() => new Set());
+
+  const stores = useMemo(() => storesFrom(options), [options]);
+  const canSelectAll = options?.canSelectAllInScope === true;
+  const singleStoreScope = stores.length === 1 && !canSelectAll;
+  const storeLocked = singleStoreScope || stores.length === 0;
+  const scopeContractMissing = Boolean(options && typeof options.canSelectAllInScope !== "boolean");
 
   useEffect(() => {
     let active = true;
-    get("/filters").then((response) => {
+    request(`${base}/filters`).then((response) => {
       if (!active) return;
       if (response?.status !== 200) {
-        setError(warrantyError(response, "Unable to load offices."));
+        setError(warrantyError(response, "Unable to load report filters."));
         return;
       }
-      const filters = response.data;
-      const officeId = filters.allOfficesAllowed ? allOffices.id
-        : filters.offices.length === 1 ? filters.offices[0].id : "";
-      const initial = { officeId, fromDate: filters.today, toDate: filters.today };
-      setOptions(filters);
-      setForm(initial);
-      if (officeId) setApplied(initial);
-    }).catch(() => { if (active) setError("Unable to load offices."); })
-      .finally(() => { if (active) setLoading(false); });
+      const data = response.data || {};
+      const availableStores = storesFrom(data);
+      const today = data.today || data.currentDate || "";
+      const canAll = data.canSelectAllInScope === true;
+      // Pick an authorized default office when ALL is unavailable (or the scope
+      // response has not provided the ALL permission flag). Never infer ALL.
+      const defaultStoreId = canAll ? "ALL" : availableStores[0]?.storeId || "";
+      const initial = { storeId: defaultStoreId, fromDate: today, toDate: today };
+      setOptions(data);
+      setFilters(initial);
+      if (defaultStoreId) setApplied(initial);
+    }).catch((requestError) => {
+      if (active) setError(warrantyError(requestError, "Unable to load report filters."));
+    }).finally(() => { if (active) setLoadingFilters(false); });
     return () => { active = false; };
   }, []);
 
   useEffect(() => {
-    if (!applied) return;
+    if (!applied) return undefined;
     let active = true;
     setLoading(true);
-    setResults(null);
     setError("");
-    const params = query(applied);
-    params.set("page", page);
-    params.set("size", pageSize);
-    get("?" + params).then((response) => {
+    setReport(null);
+    const params = new URLSearchParams({
+      storeId: applied.storeId,
+      fromDate: applied.fromDate,
+      toDate: applied.toDate,
+      page: String(page),
+      size: String(pageSize),
+    });
+    request(`${base}?${params.toString()}`).then((response) => {
       if (!active) return;
-      if (response?.status === 200) setResults(response.data);
-      else setError(warrantyError(response, "Unable to load repairs."));
-    }).catch(() => { if (active) setError("Unable to load repairs."); })
-      .finally(() => { if (active) setLoading(false); });
+      if (response?.status === 200) setReport(response.data);
+      else setError(warrantyError(response, "Unable to load the Retail Repair report."));
+    }).catch((requestError) => {
+      if (active) setError(warrantyError(requestError, "Unable to load the Retail Repair report."));
+    }).finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, [applied, page]);
 
-  const search = (event) => {
+  const submit = (event) => {
     event.preventDefault();
-    if (form.officeId === "" || !form.fromDate || !form.toDate) {
-      setError("Select an office and enter both dates.");
+    if (!filters.storeId || !filters.fromDate || !filters.toDate) {
+      setError("Select a store and enter both dates.");
       return;
     }
-    if (form.toDate < form.fromDate) { setError("To date must be on or after From date."); return; }
+    if (filters.toDate < filters.fromDate) {
+      setError("To date must be on or after From date.");
+      return;
+    }
+    setError("");
     setExportError("");
+    setExpanded(new Set());
     setPage(0);
-    setApplied({ ...form });
+    setApplied({ ...filters });
   };
 
   const download = async () => {
     if (!applied || exporting) return;
     setExporting(true);
     setExportError("");
+    const params = new URLSearchParams({
+      storeId: applied.storeId,
+      fromDate: applied.fromDate,
+      toDate: applied.toDate,
+    });
     try {
-      const response = await get("/export?" + query(applied), "blob");
+      const response = await request(`${base}/export?${params.toString()}`, "blob");
       if (response?.status !== 200 || !(response.data instanceof Blob)) {
         setExportError(warrantyError(response, "Unable to download the Retail Repair report."));
         return;
@@ -108,96 +165,119 @@ export default function RetailRepairReport() {
       const url = URL.createObjectURL(response.data);
       const link = document.createElement("a");
       link.href = url;
-      link.download = "retail-repair-report.xlsx";
+      link.download = filenameFrom(response.headers?.["content-disposition"]);
       document.body.appendChild(link);
       link.click();
       link.remove();
       window.setTimeout(() => URL.revokeObjectURL(url), 60000);
-    } catch {
-      setExportError("Unable to download the Retail Repair report.");
+    } catch (requestError) {
+      setExportError(warrantyError(requestError, "Unable to download the Retail Repair report."));
     } finally {
       setExporting(false);
     }
   };
 
-  const offices = [...(options?.allOfficesAllowed ? [allOffices] : []), ...(options?.offices ?? [])];
-  const selectedOffice = offices.find((office) => office.id === form.officeId) ?? null;
+  const rows = report?.content || [];
+  const currentPage = Number(report?.page ?? page);
+  const totalPages = Number(report?.totalPages ?? 0);
+  const toggleExpanded = (posNo) => setExpanded((current) => {
+    const next = new Set(current);
+    if (next.has(posNo)) next.delete(posNo);
+    else next.add(posNo);
+    return next;
+  });
+  const tableHeaders = ["POS No.", "Store Name", "Posting Date", "Original POS No.", "Original Device",
+    "Original MOP", "Original Device GST", "Invoice Gross", "Invoice GST", "Invoice Net", "Lines"];
 
-  useEffect(() => {
-    if (!attachmentView) return;
-    if (attachmentView.documents || attachmentView.error) return;
-    let active = true;
-    const reference = attachmentView.reference;
-    get("/attachments?" + new URLSearchParams({ repairReference: reference })).then((result) => {
-      if (!active) return;
-      setAttachmentView(result?.status === 200
-        ? { reference, documents: result.data }
-        : { reference, error: warrantyError(result, "Unable to load repair attachments.") });
-    }).catch(() => {
-      if (active) setAttachmentView({ reference, error: "Unable to load repair attachments." });
-    });
-    return () => { active = false; };
-  }, [attachmentView]);
-
-  const downloadAttachment = async (file) => {
-    if (!file.downloadUrl?.startsWith(base + "/attachment?")) return;
-    const result = await get(file.downloadUrl.slice(base.length), "blob");
-    if (result?.status !== 200 || !(result.data instanceof Blob)) {
-      setError("Unable to download the repair attachment.");
-      return;
-    }
-    const url = URL.createObjectURL(result.data);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = file.documentName;
-    link.click();
-    window.setTimeout(() => URL.revokeObjectURL(url), 60000);
-  };
-
-  return <Stack spacing={2} sx={{ p: 2 }}>
+  return <Stack spacing={2} sx={{ p: { xs: 1.5, md: 2 } }}>
     <Title title="Retail Repair Report" />
-    <Stack component="form" direction={{ xs: "column", sm: "row" }} spacing={1.5} onSubmit={search}>
-      <Autocomplete disablePortal disableClearable size="small" sx={{ minWidth: 200 }}
-        options={offices} value={selectedOffice} getOptionLabel={(office) => office.name}
-        isOptionEqualToValue={(option, office) => option.id === office.id}
-        renderOption={(props, office) => <li {...props} key={office.id}>{office.name}</li>}
-        onChange={(_, office) => setForm((current) => ({ ...current, officeId: office.id }))}
-        renderInput={(params) => <TextField {...params} label="Office" helperText={options?.regionName || undefined} />} />
-      <TextField required type="date" label="From date" size="small" value={form.fromDate}
-        InputLabelProps={{ shrink: true }} onChange={(event) => setForm({ ...form, fromDate: event.target.value })} />
-      <TextField required type="date" label="To date" size="small" value={form.toDate}
-        InputLabelProps={{ shrink: true }} onChange={(event) => setForm({ ...form, toDate: event.target.value })} />
-      <Button type="submit" variant="contained" disabled={loading || !selectedOffice}>Search</Button>
-      <Button type="button" variant="outlined" onClick={download} disabled={loading || exporting || !results}>
-        {exporting ? "Downloading…" : "Download Excel"}
-      </Button>
-    </Stack>
-    {loading && <LinearProgress aria-label="Loading Retail Repair report" />}
+    <Box component="form" onSubmit={submit} sx={{
+      display: "grid",
+      gridTemplateColumns: { xs: "1fr", sm: "repeat(2, minmax(0, 1fr))", lg: "minmax(210px, 1.6fr) repeat(2, minmax(145px, 1fr)) auto auto" },
+      gap: 1.5, alignItems: "start",
+    }}>
+      <TextField select required size="small" label="Store" value={filters.storeId} disabled={loadingFilters || storeLocked}
+        helperText={options?.regionName || options?.scopeName || undefined}
+        onChange={(event) => setFilters((current) => ({ ...current, storeId: event.target.value }))}>
+        {canSelectAll && <MenuItem value="ALL">ALL</MenuItem>}
+        {stores.map((store) => <MenuItem key={store.storeId} value={store.storeId}>{store.storeName}</MenuItem>)}
+      </TextField>
+      <TextField required type="date" label="From Date" size="small" value={filters.fromDate}
+        InputLabelProps={{ shrink: true }} disabled={loadingFilters}
+        onChange={(event) => setFilters((current) => ({ ...current, fromDate: event.target.value }))} />
+      <TextField required type="date" label="To Date" size="small" value={filters.toDate}
+        InputLabelProps={{ shrink: true }} disabled={loadingFilters}
+        onChange={(event) => setFilters((current) => ({ ...current, toDate: event.target.value }))} />
+      <Button type="submit" variant="contained" disabled={loadingFilters || loading || !filters.storeId}>Apply / Search</Button>
+      <Box sx={{ display: "flex", justifyContent: "flex-end", justifySelf: { lg: "end" } }}>
+        <Tooltip title="Download Excel">
+          <span><IconButton aria-label="Download Excel" color="success" disabled={!applied || loadingFilters || loading || exporting}
+            onClick={download}>
+            {exporting ? <CircularProgress size={22} /> : <FileDownloadIcon />}
+          </IconButton></span>
+        </Tooltip>
+      </Box>
+    </Box>
+    {scopeContractMissing && <Alert severity="warning">
+      Report filters must include the backend canSelectAllInScope flag before the UI can offer ALL within your authorized scope.
+    </Alert>}
+    {options && stores.length === 0 && <Alert severity="info">No offices are available in your report scope.</Alert>}
     {error && <Alert severity="error">{error}</Alert>}
     {exportError && <Alert severity="error">{exportError}</Alert>}
-    {options && !options.allOfficesAllowed && options.offices.length === 0 &&
-      <Alert severity="info">No offices are available in your report scope.</Alert>}
-    {results && (results.content.length ? <Box sx={{ overflowX: "auto" }}>
-      <Table size="small" aria-label="Retail repairs">
-        <TableHead><TableRow>{fields.map(([key, label]) => <TableCell key={key}>{label}</TableCell>)}<TableCell>Attachments</TableCell></TableRow></TableHead>
-        <TableBody>{results.content.map((row) => <TableRow key={row.repairReference} hover>
-          {fields.map(([key]) => <TableCell key={key}>{format(key, row[key])}</TableCell>)}
-          <TableCell><Button onClick={() => setAttachmentView({ reference: row.repairReference })}>View files</Button></TableCell>
-        </TableRow>)}</TableBody>
-      </Table>
-    </Box> : <Alert severity="info">No posted Retail repairs match these filters.</Alert>)}
-    {results?.totalPages > 1 && <Pagination count={results.totalPages} page={page + 1}
-      onChange={(_, nextPage) => setPage(nextPage - 1)} />}
-    <Dialog open={Boolean(attachmentView)} onClose={() => setAttachmentView(null)} fullWidth maxWidth="sm">
-      <DialogTitle>Repair attachments</DialogTitle>
-      <DialogContent dividers>
-        {attachmentView?.error && <Alert severity="error">{attachmentView.error}</Alert>}
-        {attachmentView && !attachmentView.documents && !attachmentView.error && <LinearProgress />}
-        {attachmentView?.documents?.length === 0 && <Typography>No supporting files.</Typography>}
-        {attachmentView?.documents?.map((file) => <Button key={file.downloadUrl}
-          onClick={() => downloadAttachment(file)}>{file.documentName}</Button>)}
-      </DialogContent>
-      <DialogActions><Button onClick={() => setAttachmentView(null)}>Close</Button></DialogActions>
-    </Dialog>
+    {(loadingFilters || loading || exporting) && <LinearProgress aria-label={exporting ? "Downloading Retail Repair report" : "Loading Retail Repair report"} />}
+    {report && <>
+      {rows.length ? <Box sx={{ overflowX: "auto", border: 1, borderColor: "divider", borderRadius: 1 }}>
+        <Table size="small" aria-label="Retail Repair Report" sx={{ minWidth: 1320 }}>
+          <TableHead><TableRow sx={{ bgcolor: "action.hover" }}>
+            {tableHeaders.map((heading) => <TableCell key={heading} align={heading.includes("MOP") || heading.includes("GST")
+              || heading.includes("Gross") || heading.includes("Net") ? "right" : "left"}
+              sx={{ fontWeight: 700, whiteSpace: "nowrap" }}>{heading}</TableCell>)}
+          </TableRow></TableHead>
+          <TableBody>{rows.map((row, index) => {
+            const posNo = row.posNo ?? row.posNumber ?? `repair-${index}`;
+            const isExpanded = expanded.has(posNo);
+            const device = row.originalDevice;
+            const deviceCode = row.originalItemCode ?? row.originalDeviceItemCode ?? row.originalDeviceCode
+              ?? (typeof device === "object" ? device.itemCode ?? device.itemNumber : null);
+            const deviceName = row.originalItemName ?? row.originalDeviceItemName ?? row.originalDeviceName
+              ?? (typeof device === "object" ? device.itemName ?? device.description : null);
+            const originalDevice = [deviceCode, deviceName].filter(Boolean).join(" — ")
+              || (typeof device === "string" ? device : "—");
+            return <React.Fragment key={posNo}>
+              <TableRow hover>
+                <TableCell>{display(posNo)}</TableCell>
+                <TableCell>{display(row.storeName)}</TableCell>
+                <TableCell>{dateDisplay(row.postingDate)}</TableCell>
+                <TableCell>{display(row.originalPosNo)}</TableCell>
+                <TableCell>{display(originalDevice)}</TableCell>
+                <TableCell align="right">{money(row.originalMop)}</TableCell>
+                <TableCell align="right">{money(row.originalDeviceGst)}</TableCell>
+                <TableCell align="right">{money(row.invoiceGross)}</TableCell>
+                <TableCell align="right">{money(row.invoiceGst)}</TableCell>
+                <TableCell align="right">{money(row.invoiceNet)}</TableCell>
+                <TableCell align="center">
+                  <Tooltip title={isExpanded ? "Hide invoice lines" : "View invoice lines"}>
+                    <IconButton aria-label={`${isExpanded ? "Hide" : "View"} invoice lines for ${posNo}`}
+                      size="small" onClick={() => toggleExpanded(posNo)}>
+                      {isExpanded ? <KeyboardArrowUpIcon /> : <KeyboardArrowDownIcon />}
+                    </IconButton>
+                  </Tooltip>
+                </TableCell>
+              </TableRow>
+              <TableRow><TableCell colSpan={tableHeaders.length} sx={{ p: 0, borderBottom: isExpanded ? undefined : 0 }}>
+                <Collapse in={isExpanded} timeout="auto" unmountOnExit>
+                  <Box sx={{ py: 1.5 }}>
+                    <Typography variant="subtitle2" sx={{ px: 2, pb: 1 }}>Invoice Lines — {display(posNo)}</Typography>
+                    <RepairLines lines={Array.isArray(row.invoiceLines) ? row.invoiceLines : []} />
+                  </Box>
+                </Collapse>
+              </TableCell></TableRow>
+            </React.Fragment>;
+          })}</TableBody>
+        </Table>
+      </Box> : <Alert severity="info">No Retail Repair invoices match these filters.</Alert>}
+      {totalPages > 1 && <Pagination count={totalPages} page={currentPage + 1}
+        onChange={(_, nextPage) => setPage(nextPage - 1)} />}
+    </>}
   </Stack>;
 }

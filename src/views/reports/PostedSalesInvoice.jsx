@@ -47,9 +47,20 @@ const PostedSalesInvoice = () => {
   const receiptHandle = async (params) => {
     setIsLoading(true);
     try {
+      const posNo = params?.row?.pos_no;
+      if (/^RP\/[^/]+\/\d{4}\/\d{5}$/i.test(posNo || "")) {
+        const queryParams = new URLSearchParams({ applicationNo: posNo });
+        const newWindow = window.open(
+          `/posted-sales-receipt?${queryParams.toString()}`,
+          "_blank",
+          "noopener,noreferrer"
+        );
+        if (newWindow) newWindow.opener = null;
+        return;
+      }
       const res = await Route(
         "GET",
-        `/Receipt/fetchPaymentDetails?receiptNo=${params?.row?.pos_no}`,
+        `/Receipt/fetchPaymentDetails?receiptNo=${encodeURIComponent(posNo)}`,
         null,
         null,
         null

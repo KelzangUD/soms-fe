@@ -1,55 +1,143 @@
-import React, { useEffect, useRef, useState } from "react";
-import { Alert, Box, Button, Checkbox, FormControlLabel, MenuItem, Stack, TextField, Typography } from "@mui/material";
+import React, { useCallback, useEffect, useRef, useState } from "react";
+import { Alert, Box, Button, Card, CardContent, CardHeader, Checkbox, Divider,
+  FormControlLabel, IconButton, MenuItem, Paper, Stack, Table, TableBody, TableCell,
+  TableContainer, TableHead, TableRow, TextField, Tooltip, Typography } from "@mui/material";
+import DeleteOutlineIcon from "@mui/icons-material/DeleteOutline";
+import AddBoxIcon from "@mui/icons-material/AddBox";
 import Route from "../../routes/Route";
 import { useCommon } from "../../contexts/CommonContext";
 import { getPagePermissions } from "../../util/PermissionUtil";
-import { warrantyAttachmentAccept } from "../../services/warrantyReplacementService";
+import { warrantyAttachmentAccept, warrantyError } from "../../services/warrantyReplacementService";
+import { PaymentDetailsTable } from "../../component/pos_management";
+import PostedSalesReceipt from "../../ui/PostedSalesReceipt";
+import SuccessNotification from "../../ui/SuccessNotification";
 
 const emptyPayment = { paymentType: "", bankAccountNumber: "", paymentAmount: "", chequeNumber: "", chequeDate: "", cardNumber: "" };
 const fields = { display: "grid", gridTemplateColumns: { xs: "1fr", sm: "repeat(2, minmax(0, 1fr))" }, gap: 1.5 };
 const request = (method, path, data = null, type = "application/json") =>
   Route(method, path, localStorage.getItem("access_token"), data, null, type, undefined, { redirectOnForbidden: false });
-const errorMessage = (result, fallback) => result?.response?.data?.detail
-  || result?.response?.data?.message || fallback;
+const quoteRequestError = (result, fallback) => {
+  const standardMessage = warrantyError(result, fallback);
+  if (standardMessage !== fallback) return standardMessage;
+  const data = result?.response?.data || result?.data;
+  const backendMessage = typeof data === "string"
+    ? data
+    : data?.detail || data?.error || data?.errorMessage || result?.message;
+  const status = result?.response?.status;
+  if (backendMessage) return `${backendMessage}${status ? ` (HTTP ${status})` : ""}`;
+  return status ? `${fallback} (HTTP ${status})` : `${fallback}${result?.message ? ` ${result.message}` : ""}`;
+};
 const money = (value) => Number(value).toFixed(2);
+const displayMoney = (value) => value == null || value === "" || !Number.isFinite(Number(value))
+  ? "—" : money(value);
+const valueFrom = (object, keys) => {
+  const normalize = (key) => String(key).replace(/[^a-z0-9]/gi, "").toLowerCase();
+  const normalizedKeys = new Set(keys.map(normalize));
+  const containers = [];
+  const visited = new Set();
+  const collect = (container, depth = 0) => {
+    if (!container || typeof container !== "object" || visited.has(container) || depth > 5) return;
+    visited.add(container);
+    if (!Array.isArray(container)) containers.push(container);
+    Object.values(container).forEach((value) => collect(value, depth + 1));
+  };
+  collect(object);
+  for (const container of containers) {
+    if (!container || typeof container !== "object" || Array.isArray(container)) continue;
+    for (const key of keys) if (container[key] != null && container[key] !== "") return container[key];
+    const match = Object.entries(container).find(([key, value]) => normalizedKeys.has(normalize(key))
+      && value != null && value !== "");
+    if (match) return match[1];
+  }
+  return null;
+};
+const findQuoteLines = (quote) => {
+  const wanted = new Set(["linebreakdown", "lines", "itemlines", "charges", "lineamounts", "linesamountdtls", "repairlines", "lineitems", "lineitemdetails", "quotedetails"]);
+  const queue = [quote];
+  const visited = new Set();
+  while (queue.length) {
+    const current = queue.shift();
+    if (!current || typeof current !== "object" || visited.has(current)) continue;
+    visited.add(current);
+    if (Array.isArray(current)) {
+      if (current.length && current.every((entry) => entry && typeof entry === "object"
+        && (entry.itemNo != null || entry.itemNumber != null || entry.itemName != null
+          || entry.itemDescription != null || entry.itemCode != null))) return current;
+      queue.push(...current);
+      continue;
+    }
+    const lineArray = Object.entries(current).find(([key, value]) =>
+      wanted.has(String(key).replace(/[^a-z0-9]/gi, "").toLowerCase())
+      && Array.isArray(value));
+    if (lineArray) return lineArray[1];
+    queue.push(...Object.values(current).filter((value) => value && typeof value === "object"));
+  }
+  return [];
+};
+const unwrapUpdatedQuote = (responseData) => responseData?.quote || responseData?.updatedQuote
+  || responseData?.currentQuote || responseData?.data?.quote || responseData?.data?.updatedQuote
+  || responseData?.data || responseData;
+const hasQuoteContract = (quote) => valueFrom(quote, ["payable"]) != null
+  && valueFrom(quote, ["quoteVersion"]) != null;
+function Section({ title, subtitle, children }) {
+  return <Card variant="outlined">
+    <CardHeader title={title} subheader={subtitle} titleTypographyProps={{ variant: "subtitle1", fontWeight: 600 }} />
+    <Divider />
+    <CardContent><Stack spacing={2}>{children}</Stack></CardContent>
+  </Card>;
+}
 
 export default function RetailRepairSaleForm({ context, intake, lines, setLines }) {
-  const { productsType, paymentType, banks, fetchBankBasedOnPaymentType } = useCommon();
+  const { paymentType, banks, fetchBankBasedOnPaymentType } = useCommon();
+  const productType = 3;
   const canWaive = getPagePermissions("Warranty Repair").includes("Waive Repair Charges");
   const [customers, setCustomers] = useState([]);
-  const [customerNumber, setCustomerNumber] = useState("");
-  const [productType, setProductType] = useState("");
-  const [waivedFee, setWaivedFee] = useState(false);
-  const [feeReason, setFeeReason] = useState("");
   const [files, setFiles] = useState([]);
   const [cheques, setCheques] = useState([]);
   const [payments, setPayments] = useState([]);
   const [payment, setPayment] = useState(emptyPayment);
   const [quoteResult, setQuoteResult] = useState(null);
+  const [quoteReviewRequired, setQuoteReviewRequired] = useState(false);
   const [error, setError] = useState("");
+  const [quoteLoading, setQuoteLoading] = useState(false);
   const [busy, setBusy] = useState(false);
   const [posted, setPosted] = useState(null);
+  const [showSuccessNotification, setShowSuccessNotification] = useState(false);
+  const [postedPosNo, setPostedPosNo] = useState("");
   const pending = useRef(null);
   const running = useRef(false);
+  const quoteRequestId = useRef(0);
+  const currentDetailsKey = useRef("");
+  const previousLines = useRef(lines);
+  const retailCustomer = customers[0];
+  const customerNumber = retailCustomer?.customerNumber || "";
+
+  const openRepairReceipt = () => {
+    if (!postedPosNo) return;
+    const query = new URLSearchParams({ applicationNo: postedPosNo });
+    const receiptWindow = window.open(`/posted-sales-receipt?${query.toString()}`, "_blank", "noopener,noreferrer");
+    if (receiptWindow) receiptWindow.opener = null;
+  };
 
   useEffect(() => {
     let active = true;
     request("GET", "/SalesOrder/RepairCustomers").then((result) => {
       if (!active) return;
       if (result?.status === 200) setCustomers(result.data);
-      else setError(errorMessage(result, "Unable to load Retail customers."));
-    });
+      else setError(warrantyError(result, "Unable to load Retail customers."));
+    }).catch(() => { if (active) setError("Unable to load Retail customers."); });
     return () => { active = false; };
   }, []);
 
   const details = {
-    salesHeaderDtls: { salesType: 1, productType: Number(productType), customerNumber,
+    salesHeaderDtls: { salesType: 1, productType: Number(productType), customerNumber, storeName: context.storeName,
       customerName: intake.customerName, mobileNo: intake.mobileNo, advanceAmt: 0 },
-    itemLinesDtls: lines.map(({ itemNo, serialNo, qty, pricedIdForVarientCode }) =>
-      ({ itemNo, serialNo, qty, pricedIdForVarientCode })),
+    itemLinesDtls: lines.map(({ itemNo, serialNo, imeiNo, pricedIdForVarientCode }) =>
+      ({ itemNo, serialNo, imeiNo, qty: 1, pricedIdForVarientCode })),
     repairDetails: {
       originalPosNo: context.originalPosNo,
       originalDeviceSerialNo: context.serialNumber,
+      originalDeviceSerialNumber: context.serialNumber,
       qclReferenceNo: intake.qclReferenceNo,
       reportedIssue: intake.reportedIssue,
       warrantyStatus: intake.warrantyStatus,
@@ -58,11 +146,30 @@ export default function RetailRepairSaleForm({ context, intake, lines, setLines 
       serviceOutcome: intake.serviceOutcome,
       issuedItemLineIndexes: lines.map((_, index) => index),
       partWaivers: lines.flatMap((line, index) => line.waived ? [{ lineIndex: index, reason: line.waiverReason }] : []),
-      serviceFee: { waived: waivedFee, waiverReason: feeReason },
+      serviceFee: { waived: false, waiverReason: "" },
     },
   };
   const detailsKey = JSON.stringify(details);
+  currentDetailsKey.current = detailsKey;
   const quote = quoteResult?.detailsKey === detailsKey ? quoteResult.quote : null;
+  const quotePayable = valueFrom(quote, ["payable"]);
+  const quoteVersion = valueFrom(quote, ["quoteVersion"]);
+  const quoteServiceCharge = valueFrom(quote, ["serviceCharge", "serviceFee", "serviceChargeAmount", "standard"]);
+  const displayedGross = valueFrom(quote, ["grossTotal", "grossTotalAmount", "totalGross", "totalGrossAmount", "grossAmount", "grossPayable", "grossPayableAmount", "gross", "sellingPrice"]);
+  const displayedGst = valueFrom(quote, ["totalGstAmount", "totalGSTAmount", "totalGST", "totalGst", "gstTotal", "totalTaxAmount", "totalTaxAmt", "gstAmount", "taxAmount", "tax", "gst"]);
+  const displayedNet = quotePayable;
+  const quoteLines = findQuoteLines(quote);
+  useEffect(() => {
+    if (previousLines.current === lines) return;
+    previousLines.current = lines;
+    setPayments([]);
+    setCheques([]);
+    setQuoteResult(null);
+    setQuoteReviewRequired(false);
+  }, [lines]);
+  useEffect(() => {
+    setPayment((previous) => ({ ...previous, paymentAmount: displayMoney(displayedNet) }));
+  }, [displayedNet]);
   const run = async (work) => {
     if (running.current) return;
     running.current = true;
@@ -77,22 +184,90 @@ export default function RetailRepairSaleForm({ context, intake, lines, setLines 
       setBusy(false);
     }
   };
-  const preview = () => run(async () => {
-    const result = await request("POST", "/SalesOrder/QuoteRepair", details);
-    if (result?.status !== 200) setError(errorMessage(result, "Unable to calculate the repair quote."));
-    else setQuoteResult({ detailsKey, quote: result.data });
-  });
+  const allLinesResolved = lines.every((line) => line.priceResolved
+    && (!line.pricingRequired || line.pricedIdForVarientCode != null));
+  const readyToQuote = Boolean(context.originalPosNo && context.serialNumber && customerNumber
+    && intake.customerName.trim() && intake.mobileNo.trim() && intake.reportedIssue.trim()
+    && intake.warrantyStatus && intake.coverageDecision && intake.coverageReason.trim()
+    && intake.serviceOutcome && lines.length > 0 && allLinesResolved);
+  const fetchQuote = useCallback(async (payload, key) => {
+    const requestId = ++quoteRequestId.current;
+    setQuoteLoading(true);
+    setError("");
+    try {
+      const result = await request("POST", "/SalesOrder/QuoteRepair", payload);
+      if (requestId !== quoteRequestId.current || key !== currentDetailsKey.current) return;
+      if (result?.status >= 200 && result?.status < 300) {
+        const returnedQuote = unwrapUpdatedQuote(result.data);
+        setQuoteResult({ detailsKey: key, quote: returnedQuote });
+        setError(hasQuoteContract(returnedQuote) ? ""
+          : "The repair quote response is missing payable or quoteVersion.");
+      } else {
+        setQuoteResult(null);
+        setError(quoteRequestError(result, "Unable to calculate the repair quote."));
+      }
+    } catch (requestError) {
+      if (requestId === quoteRequestId.current && key === currentDetailsKey.current) {
+        setQuoteResult(null);
+        setError(quoteRequestError(requestError, "Unable to calculate the repair quote."));
+      }
+    } finally {
+      if (requestId === quoteRequestId.current && key === currentDetailsKey.current) setQuoteLoading(false);
+    }
+  }, []);
+  useEffect(() => {
+    if (!readyToQuote) {
+      quoteRequestId.current += 1;
+      setQuoteLoading(false);
+      return undefined;
+    }
+    const timer = window.setTimeout(() => fetchQuote(details, detailsKey), 350);
+    return () => {
+      window.clearTimeout(timer);
+      quoteRequestId.current += 1;
+    };
+  }, [detailsKey, readyToQuote, fetchQuote]);
   const collected = payments.reduce((sum, line) => sum + Math.round(Number(line.paymentAmount) * 100), 0);
+  const submissionIssues = [
+    !customerNumber && "Retail customer account has not loaded",
+    !productType && "Product type is missing",
+    !context.storeName && "Store is missing",
+    !intake.customerName.trim() && "Enter the customer name",
+    !intake.mobileNo.trim() && "Enter the customer mobile number",
+    !intake.reportedIssue.trim() && "Enter the reported issue",
+    !intake.warrantyStatus && "Select the warranty status",
+    !intake.coverageDecision && "Select the coverage decision",
+    !intake.coverageReason.trim() && "Enter the coverage reason",
+    !intake.serviceOutcome && "Select the service outcome",
+    !allLinesResolved && "Resolve the price variant for each repair item",
+    lines.some((line) => line.waived && !line.waiverReason?.trim()) && "Enter a reason for each waived item charge",
+    !context.originalPosNo || !context.serialNumber ? "Original sale details are missing" : "",
+    quoteLoading && "Wait for the current repair quote to finish loading",
+    !quote && !quoteLoading && "The repair quote has not loaded; change a repair detail to retry",
+    quote && quotePayable == null && "The repair quote did not return a payable amount",
+    quote && quoteVersion == null && "The repair quote did not return a quote version",
+    quoteReviewRequired && "Review the updated quote and confirm it before posting",
+    displayedNet > 0 && payments.length === 0 && "Add a payment for the Net Amount",
+    collected !== Math.round(Number(displayedNet) * 100)
+      && `Payment total (${displayMoney(collected / 100)}) does not equal Net Amount (${displayMoney(displayedNet)})`,
+  ].filter(Boolean);
   const submit = () => run(async () => {
     if (!pending.current) {
-      if (!quote || collected !== Math.round(Number(quote.payable) * 100)) return;
+      if (submissionIssues.length > 0 || !hasQuoteContract(quote)) {
+        setError(submissionIssues.length ? submissionIssues.join(". ") + "."
+          : "The repair quote is missing the payable amount or quote version.");
+        return;
+      }
       const body = new FormData();
       body.append("details", new Blob([JSON.stringify({
         ...details,
-        paymentLinesDtls: payments,
+        paymentLinesDtls: payments.map(({ paymentType, bankAccountNumber, paymentAmount,
+          chequeNumber, chequeDate, cardNumber }) => ({ paymentType, bankAccountNumber,
+          paymentAmount, chequeNumber, chequeDate, cardNumber })),
         repairDetails: { ...details.repairDetails, submissionId: crypto.randomUUID(),
-          expectedPayable: quote.payable, quoteVersion: quote.quoteVersion },
+          expectedPayable: quotePayable, quoteVersion },
       })], { type: "application/json" }), "details.json");
+      body.append("storeName", context.storeName);
       if (!cheques.length) body.append("cheque", new Blob(), "empty");
       else cheques.forEach((file) => body.append("cheque", file));
       files.forEach((file) => body.append("repairAttachments", file));
@@ -100,115 +275,203 @@ export default function RetailRepairSaleForm({ context, intake, lines, setLines 
     }
     const result = await request("POST", "/SalesOrder/UpdateItemSales?storeName=" + encodeURIComponent(context.storeName),
       pending.current, "multipart/form-data");
-    if ([200, 201].includes(result?.status)) {
+    if ([200, 201].includes(result?.status) || String(result?.data?.status || "").toUpperCase() === "SUCCESS") {
       pending.current = null;
       setPosted(result.data);
+      setShowSuccessNotification(true);
+      const posNo = result.data?.posNo || result.data?.applicationNo;
+      setPostedPosNo(posNo || "");
       return;
     }
     const status = result?.response?.status;
     if (status >= 400 && status < 500) {
       pending.current = null;
-      if (result.response.data?.quote) setQuoteResult({ detailsKey, quote: result.response.data.quote });
+      const updatedQuote = unwrapUpdatedQuote(result.response?.data);
+      if (hasQuoteContract(updatedQuote)) {
+        setQuoteResult({ detailsKey, quote: updatedQuote });
+        setQuoteReviewRequired(true);
+      }
+      else if (status === 409 || status === 422) {
+        pending.current = null;
+        setQuoteResult(null);
+        setQuoteReviewRequired(true);
+        fetchQuote(details, detailsKey);
+      }
     }
-    setError(errorMessage(result, "Posting could not be confirmed. Retry to check the same submission."));
+    setError(warrantyError(result, "Posting could not be confirmed. Retry to check the same submission."));
   });
-  const ready = customerNumber && productType && intake.customerName.trim() && intake.mobileNo.trim()
-    && intake.reportedIssue.trim() && intake.warrantyStatus && intake.coverageDecision
-    && intake.coverageReason.trim() && intake.serviceOutcome
-    && (!waivedFee || feeReason.trim()) && lines.every((line) => !line.waived || line.waiverReason?.trim());
+  const paymentMatchesNet = Boolean(quote) && Number.isFinite(Number(displayedNet))
+    && collected === Math.round(Number(displayedNet) * 100);
+  const paymentInputDisabled = busy || Boolean(pending.current);
 
-  if (posted) return <Alert severity="success">Repair sale {posted.applicationNo} recorded in SOMS. SAP sync is queued.</Alert>;
+  if (posted) return <Stack spacing={2}>
+    <SuccessNotification
+      showNotification={showSuccessNotification}
+      setShowNotification={setShowSuccessNotification}
+      notificationMsg="Successfully Created"
+      alertMessage={`The Repair Invoice Created Successfully with POS No ${postedPosNo || posted.applicationNo || "—"}`}
+      openInNewTab={postedPosNo ? openRepairReceipt : undefined}
+    />
+    <Alert severity="success">
+      Repair sale recorded. POS: {postedPosNo || "—"}. Status: {posted.status || posted.salesStatus || posted.syncStatus || "—"}.
+    </Alert>
+  </Stack>;
   return <Stack spacing={2}>
     {error && <Alert severity="error">{error}</Alert>}
-    <Box sx={fields}>
-      <TextField select label="Retail customer account" size="small" value={customerNumber}
-        disabled={busy || Boolean(pending.current)} onChange={(event) => setCustomerNumber(event.target.value)}>
-        {customers.map((row) => <MenuItem key={row.customerNumber} value={row.customerNumber}>
-          {row.customerName} ({row.customerNumber})
-        </MenuItem>)}
-      </TextField>
-      <TextField select label="Product type" size="small" value={productType}
-        disabled={busy || Boolean(pending.current)} onChange={(event) => setProductType(event.target.value)}>
-        {productsType?.map((row) => <MenuItem key={row.id} value={row.id}>{row.type}</MenuItem>)}
-      </TextField>
-    </Box>
-    {lines.map((line, index) => <Stack key={line.key} spacing={1} sx={{ p: 1.5, border: 1, borderColor: "divider" }}>
-      <Typography>{line.itemNo} · {line.description}{line.serialNo ? " · " + line.serialNo : ""}</Typography>
-      <Stack direction="row" spacing={1}>
-        {!line.serialNo && <TextField label="Quantity" type="number" size="small" value={line.qty}
-          inputProps={{ min: 1, step: 1 }} disabled={busy || Boolean(pending.current)}
-          onChange={(event) => setLines(lines.map((row, i) => i === index ? { ...row, qty: Number(event.target.value) } : row))} />}
-        {canWaive && <FormControlLabel label="Waive item charge" control={<Checkbox checked={Boolean(line.waived)}
-          disabled={busy || Boolean(pending.current)}
-          onChange={(event) => setLines(lines.map((row, i) => i === index ? { ...row, waived: event.target.checked } : row))} />} />}
-        <Button disabled={busy || Boolean(pending.current)} onClick={() => setLines(lines.filter((_, i) => i !== index))}>Remove</Button>
-      </Stack>
-      {line.waived && <TextField label="Item waiver reason" size="small" value={line.waiverReason ?? ""}
-        disabled={busy || Boolean(pending.current)}
-        onChange={(event) => setLines(lines.map((row, i) => i === index ? { ...row, waiverReason: event.target.value } : row))} />}
-    </Stack>)}
-    {canWaive && <FormControlLabel label="Waive service fee" control={<Checkbox checked={waivedFee}
-      disabled={busy || Boolean(pending.current)} onChange={(event) => setWaivedFee(event.target.checked)} />} />}
-    {waivedFee && <TextField label="Service fee waiver reason" size="small" value={feeReason}
-      disabled={busy || Boolean(pending.current)} onChange={(event) => setFeeReason(event.target.value)} />}
+    <Section title="Repair items" subtitle="Review replacement parts and any applicable waivers">
+    {quoteReviewRequired && <Alert severity="warning" action={<Button color="inherit" size="small"
+      onClick={() => setQuoteReviewRequired(false)}>I reviewed the updated quote</Button>}>
+      The backend returned an updated quote. Review the refreshed line amounts and totals before posting.
+    </Alert>}
+    <TableContainer component={Paper} variant="outlined" sx={{ borderRadius: 2 }}>
+      <Table size="small" aria-label="Repair items" sx={{ minWidth: 1150 }}>
+        <TableHead sx={{ bgcolor: "action.hover" }}>
+          <TableRow>
+            <TableCell sx={{ fontWeight: 700 }}>Item name</TableCell>
+            <TableCell sx={{ fontWeight: 700, whiteSpace: "nowrap" }}>Item code</TableCell>
+            <TableCell sx={{ fontWeight: 700, width: 140 }}>Quantity</TableCell>
+            <TableCell align="right" sx={{ fontWeight: 700, whiteSpace: "nowrap" }}>Original MOP (Nu)</TableCell>
+            <TableCell align="right" sx={{ fontWeight: 700, whiteSpace: "nowrap" }}>Service charge (Nu)</TableCell>
+            <TableCell align="right" sx={{ fontWeight: 700, whiteSpace: "nowrap" }}>Revised MOP (Nu)</TableCell>
+            <TableCell align="right" sx={{ fontWeight: 700, whiteSpace: "nowrap" }}>GST (Nu)</TableCell>
+            {canWaive && <TableCell sx={{ fontWeight: 700 }}>Waiver</TableCell>}
+            <TableCell align="center" sx={{ fontWeight: 700, width: 72 }}>Action</TableCell>
+          </TableRow>
+        </TableHead>
+        <TableBody>
+          {lines.map((line, index) => {
+            const quoteLine = quoteLines.find((charge) =>
+              charge.itemNo === line.itemNo || charge.itemNumber === line.itemNo)
+              ?? quoteLines[index];
+            const originalMop = valueFrom(quoteLine, ["originalMop", "originalMOP"])
+              ?? valueFrom(line, ["mop", "mrp", "MOP"]);
+            const serviceCharge = index === 0
+              ? valueFrom(quoteLine, ["serviceCharge", "serviceFee", "standard"]) ?? quoteServiceCharge
+              : null;
+            const revisedMop = index === 0
+              ? valueFrom(quoteLine, ["revisedMop", "mopAfterServiceCharge", "adjustedMop", "revisedMOP", "mop", "mrp"])
+              : originalMop;
+            const gst = valueFrom(quoteLine, ["gst", "gstAmount", "totalGst", "totalGstAmount", "taxAmount", "taxAmt"]);
+            return <React.Fragment key={line.key}>
+            <TableRow hover>
+              <TableCell><Typography variant="body2" fontWeight={600}>{line.description || "—"}</Typography></TableCell>
+              <TableCell sx={{ whiteSpace: "nowrap" }}>{line.itemNo || "—"}</TableCell>
+              <TableCell align="right">{line.qty ?? "—"}</TableCell>
+              <TableCell align="right" sx={{ whiteSpace: "nowrap" }}>{displayMoney(originalMop)}</TableCell>
+              <TableCell align="right" sx={{ whiteSpace: "nowrap" }}>{displayMoney(serviceCharge)}</TableCell>
+              <TableCell align="right" sx={{ whiteSpace: "nowrap" }}>{displayMoney(revisedMop)}</TableCell>
+              <TableCell align="right" sx={{ whiteSpace: "nowrap" }}>{displayMoney(gst)}</TableCell>
+              {canWaive && <TableCell>
+                <FormControlLabel sx={{ m: 0 }} label="Waive charge" control={<Checkbox size="small" checked={Boolean(line.waived)}
+                  disabled={busy || Boolean(pending.current)}
+                  onChange={(event) => setLines(lines.map((row, i) => i === index ? { ...row, waived: event.target.checked } : row))} />} />
+              </TableCell>}
+              <TableCell align="center">
+                <Tooltip title="Delete item">
+                  <span><IconButton aria-label={`Delete ${line.itemNo}`} color="error" size="small"
+                    disabled={busy || Boolean(pending.current)}
+                    onClick={() => setLines((previous) => previous.filter((_, i) => i !== index))}>
+                    <DeleteOutlineIcon fontSize="small" />
+                  </IconButton></span>
+                </Tooltip>
+              </TableCell>
+            </TableRow>
+            {line.waived && <TableRow>
+              <TableCell colSpan={canWaive ? 9 : 8} sx={{ pt: 0, borderTop: 0 }}>
+                <TextField label="Item waiver reason" size="small" fullWidth value={line.waiverReason ?? ""}
+                  disabled={busy || Boolean(pending.current)}
+                  onChange={(event) => setLines(lines.map((row, i) => i === index ? { ...row, waiverReason: event.target.value } : row))} />
+              </TableCell>
+            </TableRow>}
+            </React.Fragment>;
+          })}
+          {!lines.length && <TableRow><TableCell colSpan={canWaive ? 9 : 8}>
+            <Typography variant="body2" color="text.secondary" sx={{ py: 1 }}>No repair items added. Add parts above if required.</Typography>
+          </TableCell></TableRow>}
+          <TableRow sx={{ bgcolor: "action.hover" }}>
+            <TableCell colSpan={canWaive ? 8 : 7} align="right" sx={{ fontWeight: 700 }}>Gross Total</TableCell>
+            <TableCell align="right" sx={{ fontWeight: 700 }}>{displayMoney(displayedGross)}</TableCell>
+          </TableRow>
+          <TableRow sx={{ bgcolor: "action.hover" }}>
+            <TableCell colSpan={canWaive ? 8 : 7} align="right" sx={{ fontWeight: 700 }}>Total GST Amount</TableCell>
+            <TableCell align="right" sx={{ fontWeight: 700 }}>{displayMoney(displayedGst)}</TableCell>
+          </TableRow>
+          <TableRow sx={{ bgcolor: "action.hover" }}>
+            <TableCell colSpan={canWaive ? 8 : 7} align="right" sx={{ fontWeight: 700 }}>Net Amount</TableCell>
+            <TableCell align="right" sx={{ fontWeight: 700 }}>{displayMoney(displayedNet)}</TableCell>
+          </TableRow>
+        </TableBody>
+      </Table>
+    </TableContainer>
     <Box sx={fields}>
       <Button variant="outlined" component="label" disabled={busy || Boolean(pending.current)}>
         {files.length ? files.length + " supporting files selected" : "Choose supporting files"}
         <input type="file" hidden multiple accept={warrantyAttachmentAccept} onChange={(event) => setFiles(Array.from(event.target.files))} />
       </Button>
-      <Button variant="outlined" disabled={!ready || busy || Boolean(pending.current)} onClick={preview}>Review charges</Button>
     </Box>
-    {quote && <Stack spacing={1} sx={{ p: 1.5, bgcolor: "action.hover" }}>
-      {quote.charges.map((line, index) => <Typography key={index}>
-        {line.itemName} · Standard Nu {money(line.standard)} · Waived Nu {money(line.waived)} · GST Nu {money(line.gst)}
-      </Typography>)}
-      <Typography variant="subtitle1">Payable Nu {money(quote.payable)}</Typography>
-    </Stack>}
-    {quote && Number(quote.payable) > 0 && <>
-      <Box sx={fields}>
-        <TextField select label="Payment type" size="small" value={payment.paymentType}
-          disabled={busy || Boolean(pending.current)} onChange={(event) => {
-            const id = event.target.value;
-            setPayment({ ...emptyPayment, paymentType: id });
-            fetchBankBasedOnPaymentType(id);
-          }}>
-          {paymentType?.map((type) => <MenuItem key={type.id} value={String(type.id)}>{type.type}</MenuItem>)}
-        </TextField>
-        <TextField select label="Bank account" size="small" value={payment.bankAccountNumber}
-          disabled={busy || Boolean(pending.current)}
-          onChange={(event) => setPayment({ ...payment, bankAccountNumber: event.target.value })}>
-          {banks?.map((bank) => <MenuItem key={bank.id} value={String(bank.id)}>{bank.bankName}</MenuItem>)}
-        </TextField>
-        <TextField label="Payment amount" type="number" size="small" value={payment.paymentAmount}
-          disabled={busy || Boolean(pending.current)} onChange={(event) => setPayment({ ...payment, paymentAmount: event.target.value })} />
-        {payment.paymentType === "2" && <>
-          <TextField label="Cheque number" size="small" value={payment.chequeNumber}
-            onChange={(event) => setPayment({ ...payment, chequeNumber: event.target.value })} />
-          <TextField label="Cheque date" type="date" InputLabelProps={{ shrink: true }} size="small" value={payment.chequeDate}
-            onChange={(event) => setPayment({ ...payment, chequeDate: event.target.value })} />
-        </>}
-        {payment.paymentType === "3" && <TextField label="Card reference" size="small" value={payment.cardNumber}
-          onChange={(event) => setPayment({ ...payment, cardNumber: event.target.value })} />}
-        <Button disabled={busy || Boolean(pending.current) || !payment.paymentType || !payment.bankAccountNumber
-          || !(Number(payment.paymentAmount) > 0) || (payment.paymentType === "2" && (!payment.chequeNumber || !payment.chequeDate))}
-          onClick={() => {
-            setPayments([...payments, { ...payment, chequeDate: payment.chequeDate.replace(/-/g, "/"),
-              paymentAmount: Number(payment.paymentAmount) }]);
-            setPayment(emptyPayment);
-          }}>Add payment</Button>
-      </Box>
-      {payments.some((row) => row.paymentType === "2") && <Button component="label" disabled={busy || Boolean(pending.current)}>
-        Choose cheque files
-        <input type="file" hidden multiple accept={warrantyAttachmentAccept} onChange={(event) => setCheques(Array.from(event.target.files))} />
-      </Button>}
-    </>}
-    {payments.map((row, index) => <Stack key={index} direction="row" alignItems="center">
-      <Typography>Payment Nu {money(row.paymentAmount)}</Typography>
-      <Button disabled={busy || Boolean(pending.current)} onClick={() => setPayments(payments.filter((_, i) => i !== index))}>Remove</Button>
-    </Stack>)}
-    <Button variant="contained" onClick={submit}
-      disabled={busy || (!pending.current && (!quote || collected !== Math.round(Number(quote.payable) * 100)))}>
-      {pending.current ? "Retry same repair" : "Post Retail repair"}
+    </Section>
+    <Section title="Payment Details" subtitle="Choose a payment method and add payment lines, as in the POS invoice">
+      {quote && !(Number(quotePayable) > 0) && <Alert severity="info">The backend quote has no payable amount due; no payment entry is required.</Alert>}
+        <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", sm: "repeat(2, minmax(0, 1fr))", lg: "repeat(4, minmax(0, 1fr))" }, gap: 1.5 }}>
+          <TextField label="Payment Amount" type="number" size="small" value={payment.paymentAmount}
+            disabled={paymentInputDisabled} onChange={(event) =>
+              setPayment((previous) => ({ ...previous, paymentAmount: event.target.value }))} />
+          <TextField select label="Payment Method" size="small" value={payment.paymentType}
+            disabled={paymentInputDisabled} onChange={(event) => {
+              const id = event.target.value;
+              setPayment((previous) => ({ ...previous, paymentType: id }));
+              fetchBankBasedOnPaymentType(id);
+            }}>
+            {paymentType?.map((type) => <MenuItem key={type.id} value={String(type.id)}>{type.type}</MenuItem>)}
+          </TextField>
+          <TextField select label="Bank A/C Name" size="small" value={payment.bankAccountNumber}
+            disabled={paymentInputDisabled}
+            onChange={(event) => setPayment({ ...payment, bankAccountNumber: event.target.value })}>
+            {banks?.map((bank) => <MenuItem key={bank.id} value={String(bank.id)}>{bank.bankName}</MenuItem>)}
+          </TextField>
+          {payment.paymentType === "2" && <>
+            <TextField label="Cheque Number" size="small" value={payment.chequeNumber}
+              disabled={paymentInputDisabled} onChange={(event) => setPayment({ ...payment, chequeNumber: event.target.value })} />
+            <TextField label="Cheque Date" type="date" InputLabelProps={{ shrink: true }} size="small" value={payment.chequeDate}
+              disabled={paymentInputDisabled} onChange={(event) => setPayment({ ...payment, chequeDate: event.target.value })} />
+          </>}
+          {payment.paymentType === "3" && <TextField label="Card Number" size="small" value={payment.cardNumber}
+            disabled={paymentInputDisabled} onChange={(event) => setPayment({ ...payment, cardNumber: event.target.value })} />}
+          {payment.paymentType === "2" && <Button variant="outlined" component="label" disabled={paymentInputDisabled}>
+            {cheques.length ? `${cheques.length} cheque file(s) selected` : "Choose cheque files"}
+            <input type="file" hidden multiple accept={warrantyAttachmentAccept}
+              onChange={(event) => setCheques(Array.from(event.target.files))} />
+          </Button>}
+          <Box sx={{ display: "flex", alignItems: "center" }}>
+            <Tooltip title="Add payment">
+              <span><IconButton aria-label="Add payment" color="primary"
+                disabled={paymentInputDisabled || !(Number(payment.paymentAmount) > 0)}
+                onClick={() => {
+                  const selectedType = paymentType?.find((type) => String(type.id) === payment.paymentType);
+                  const bankItem = banks?.find((bank) => String(bank.id) === payment.bankAccountNumber);
+                  setPayments((previous) => [...previous, {
+                    ...payment,
+                    paymentAmount: Number(payment.paymentAmount),
+                    chequeDate: payment.chequeDate.replace(/-/g, "/"),
+                    paymentTypeName: selectedType?.type || "",
+                    bankItem: bankItem || null,
+                  }]);
+                  setPayment({ ...emptyPayment, paymentAmount: displayMoney(displayedNet) });
+                }}><AddBoxIcon /></IconButton></span>
+            </Tooltip>
+          </Box>
+        </Box>
+        {payments.length > 0 && <PaymentDetailsTable paymentLines={payments}
+          deletePaymentItemHandle={(_, index) => setPayments((previous) => previous.filter((__, i) => i !== index))} />}
+        {quote && Number(displayedNet) > 0 && <Typography variant="body2" color={paymentMatchesNet ? "success.main" : "text.secondary"}>
+          {paymentMatchesNet ? "Payment total matches the net amount." : "Payment total must match the net amount before posting."}
+        </Typography>}
+    </Section>
+    <Box sx={{ display: "flex", justifyContent: "flex-end", pt: 1 }}>
+    <Button variant="contained" size="large" onClick={submit}
+      disabled={busy}>
+      {pending.current ? "Retry same invoice" : "Post Invoice"}
     </Button>
+    </Box>
   </Stack>;
 }

@@ -59,14 +59,6 @@ export const sales_report_all_columns = (isMdUp) => {
         params?.row?.isTitle ? null : params?.row?.discount_Value || "---",
     },
     {
-      field: "additional_Discount",
-      headerName: "Add. Dis",
-      flex: isMdUp ? 1.5 : undefined,
-      width: isMdUp ? undefined : 100,
-      valueGetter: (params) =>
-        params?.row?.isTitle ? null : params?.row?.additional_Discount || "---",
-    },
-    {
       field: "line_Discount_Amount",
       headerName: "Lots of Sale Dis",
       flex: isMdUp ? 1.5 : undefined,
@@ -86,7 +78,7 @@ export const sales_report_all_columns = (isMdUp) => {
     },
     {
       field: "tax_Amount",
-      headerName: "GST Amount",
+      headerName: "GST",
       flex: isMdUp ? 1.2 : undefined,
       width: isMdUp ? undefined : 120,
       valueGetter: (params) =>
