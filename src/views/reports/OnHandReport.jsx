@@ -10,6 +10,17 @@ import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
 import { useReactToPrint } from "react-to-print";
 import { LoaderDialog, Notification } from "../../ui/index";
+import ReportScopePicker, { useReportScope } from "./ReportScopePicker";
+
+const defaultFilters = (user) => ({
+  storeName: user?.regionName || "",
+  item: "ALL",
+  itemLabel: "All",
+  locator_id: [37, 53, 54, 55].includes(user?.roleId) ? "ALL" : user?.locator || "",
+  serialNo: "ALL",
+  imei_no: "ALL",
+  revenueHead: "ALL",
+});
 
 const OnHandReport = () => {
   const {
@@ -25,31 +36,28 @@ const OnHandReport = () => {
   const contentRef = useRef(null);
   const reactToPrintFn = useReactToPrint({ contentRef });
   const [printData, setPrintData] = useState([]);
-  const [details, setDetails] = useState({
-    storeName: userDetails?.regionName,
-    item: "ALL",
-    itemLabel: "All",
-    locator_id:
-      userDetails?.roleId === 37 ||
-      userDetails?.roleId === 53 ||
-      userDetails?.roleId === 54 ||
-      userDetails?.roleId === 55
-        ? "ALL"
-        : userDetails?.locator,
-    serialNo: "ALL",
-    imei_no: "ALL",
-  });
+  const [details, setDetails] = useState(() => defaultFilters(userDetails));
+  const [revenueHeads, setRevenueHeads] = useState([]);
   const [onHandReports, setOnHandReports] = useState([]);
   const [isLoading, setIsLoading] = useState(false);
   const [showNotification, setShowNotification] = useState(false);
   const [notificationMessage, setNotificationMessage] = useState("");
   const [severity, setSeverity] = useState("info");
-  const fetchOnHandReports = async () => {
+  const scope = useReportScope();
+  const fetchOnHandReports = async (filters = details, selectedScope = scope) => {
+    if (selectedScope.isRegional ? !selectedScope.regionId : !filters.storeName) return;
     setIsLoading(true);
     try {
+      const query = new URLSearchParams(filters);
+      query.delete("itemLabel");
+      if (selectedScope.isRegional) {
+        query.delete("storeName");
+        query.set("regionId", selectedScope.regionId);
+        query.set("locator_id", (filters.locator_id || "").trim() || "ALL");
+      }
       const res = await Route(
         "GET",
-        `/OnHand/Fetch_OnHand_Items?storeName=${details?.storeName}&item=${details?.item}&locator_id=${details?.locator_id}&serialNo=${details?.serialNo}&imei_no=${details?.imei_no}`,
+        `/OnHand/Fetch_OnHand_Items?${query}`,
         access_token,
         null,
         null
@@ -70,6 +78,7 @@ const OnHandReport = () => {
           "Sub-inventory ID": item?.sub_inventory_id,
           "Locator ID": item?.locator_id,
           "Store Name": item?.store_name,
+          "Booking Status": item?.booking_status || "—",
         }))
       );
     } catch (err) {
@@ -80,12 +89,39 @@ const OnHandReport = () => {
       setIsLoading(false);
     }
   };
+  const resetFilters = () => {
+    const defaults = defaultFilters(userDetails);
+    scope.setMode("office");
+    scope.setRegionId("");
+    setDetails(defaults);
+    fetchOnHandReports(defaults, { isRegional: false });
+  };
   useEffect(() => {
     fetchOnHandReports();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   useEffect(() => {
-    fetchLocatorsBasedOnExtension(details?.storeName);
+    let active = true;
+    const fetchRevenueHeads = async () => {
+      const res = await Route("GET", "/Common/FetchRevenueCode", access_token, null, null, "application/json", undefined, { redirectOnForbidden: false });
+      if (!active) return;
+      if (res?.status === 200) setRevenueHeads(res.data || []);
+      else {
+        setNotificationMessage(res?.response?.data?.message || "Error fetching revenue heads");
+        setSeverity("error");
+        setShowNotification(true);
+      }
+    };
+    fetchRevenueHeads();
+    return () => { active = false; };
+  }, [access_token]);
+  useEffect(() => {
+    const refresh = () => fetchOnHandReports();
+    window.addEventListener("soms:booking-created", refresh);
+    return () => window.removeEventListener("soms:booking-created", refresh);
+  });
+  useEffect(() => {
+    if (details.storeName) fetchLocatorsBasedOnExtension(details.storeName);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [details?.storeName]);
   const storeHandle = (e, value) => {
@@ -136,20 +172,22 @@ const OnHandReport = () => {
           "Locator ID",
           "Store Name",
           "Serial Controlled",
+          "Booking Status",
         ],
       ],
       body: printData?.map((item) => [
         item?.sl,
         item?.["Item"],
-        item?.["Locator ID"],
         item?.["Item Description"],
         item?.["UOM"],
-        item?.["Serial Controlled"],
         item?.["Transaction Quantity"],
         item?.["Serial Number"],
-        item?.["Sub-inventory ID"],
-        item?.["Store Name"],
         item?.["Imei Number"],
+        item?.["Sub-inventory ID"],
+        item?.["Locator ID"],
+        item?.["Store Name"],
+        item?.["Serial Controlled"],
+        item?.["Booking Status"],
       ]),
       styles: {
         fontSize: 8,
@@ -163,7 +201,9 @@ const OnHandReport = () => {
     doc.save("OnHand_Report");
   };
 
-  const columns = on_hand_report_columns(isMdUp); 
+  const columns = scope.isRegional
+    ? [{ field: "store_name", headerName: "Office", width: 200 }, ...on_hand_report_columns(isMdUp)]
+    : on_hand_report_columns(isMdUp);
   return (
     <>
       <Box sx={{ flexGrow: 1 }}>
@@ -175,9 +215,10 @@ const OnHandReport = () => {
           >
             <Box sx={{ width: "100%" }}>
               <Grid container spacing={2} alignItems="center">
-                <Grid item container spacing={1} sx={{ pt: 2 }}>
-                  <Grid item xs={12} md={2}>
+                <Grid item container spacing={2} alignItems="center" sx={{ pt: 2 }}>
+                  <Grid item xs={12} sm={6} md={2}>
                     <TextField
+                      fullWidth
                       label="As On Date"
                       name="as_on_date"
                       required
@@ -185,7 +226,18 @@ const OnHandReport = () => {
                       value={dateFormatterTwo(new Date())}
                     />
                   </Grid>
-                  <Grid item xs={12} md={3}>
+                  <Grid item xs={12} md={5}>
+                    <ReportScopePicker
+                      scope={scope}
+                      token={access_token}
+                      horizontal
+                      disabled={isLoading}
+                      onChange={() => {
+                        setDetails((prev) => ({ ...prev, storeName: "", locator_id: "ALL" }));
+                        setOnHandReports([]);
+                        setPrintData([]);
+                      }}
+                    >
                     <Autocomplete
                       disablePortal
                       options={[
@@ -198,7 +250,7 @@ const OnHandReport = () => {
                       value={details?.storeName}
                       onChange={storeHandle}
                       renderInput={(params) => (
-                        <TextField {...params} label="Region/Extension" />
+                        <TextField {...params} label="Office" />
                       )}
                       // disabled={
                       //   userDetails?.roleName === "Administrator" ||
@@ -210,8 +262,9 @@ const OnHandReport = () => {
                       //     : true
                       // }
                     />
+                    </ReportScopePicker>
                   </Grid>
-                  <Grid item xs={12} md={3}>
+                  <Grid item xs={12} sm={6} md={3}>
                     <Autocomplete
                       disablePortal
                       options={[
@@ -228,8 +281,13 @@ const OnHandReport = () => {
                       )}
                     />
                   </Grid>
-                  <Grid item xs={12} md={2}>
-                    {userDetails?.subInventory === "WAREH" ? (
+                  <Grid item xs={12} sm={6} md={2}>
+                    {scope.isRegional ? (
+                      <TextField fullWidth label="Locator" value={details.locator_id}
+                        onChange={(event) => setDetails((prev) => ({ ...prev, locator_id: event.target.value }))}
+                        placeholder="ALL"
+                      />
+                    ) : userDetails?.subInventory === "WAREH" ? (
                       <Autocomplete
                         disablePortal
                         options={[
@@ -270,8 +328,9 @@ const OnHandReport = () => {
                       />
                     )}
                   </Grid>
-                  <Grid item xs={12} md={2}>
+                  <Grid item xs={12} sm={6} md={3}>
                     <TextField
+                      fullWidth
                       label="Serial No."
                       name="serial_no"
                       required
@@ -279,8 +338,9 @@ const OnHandReport = () => {
                       onChange={serialNoHandle}
                     />
                   </Grid>
-                  <Grid item xs={12} md={3}>
+                  <Grid item xs={12} sm={6} md={3}>
                     <TextField
+                      fullWidth
                       label="IMEI No."
                       name="imei_no"
                       required
@@ -288,10 +348,22 @@ const OnHandReport = () => {
                       onChange={imeiNoHandle}
                     />
                   </Grid>
-                  <Grid item xs={2} alignContent="center">
-                    <Button variant="contained" onClick={fetchOnHandReports}>
+                  <Grid item xs={12} sm={6} md={3}>
+                    <Autocomplete
+                      disablePortal
+                      disableClearable
+                      options={["ALL", ...revenueHeads.map((item) => item?.code).filter((code) => code && code !== "ALL")]}
+                      value={details.revenueHead}
+                      onChange={(_, value) => setDetails((prev) => ({ ...prev, revenueHead: value || "ALL" }))}
+                      renderInput={(params) => <TextField {...params} label="Revenue Head" />}
+                    />
+                  </Grid>
+                  <Grid item xs={12} sm={6} md={3} sx={{ display: "flex", gap: 1 }}>
+                    <Button variant="contained" onClick={() => fetchOnHandReports()}
+                      disabled={isLoading || (scope.isRegional ? !scope.regionId : !details.storeName)}>
                       Search
                     </Button>
+                    <Button variant="outlined" disabled={isLoading} onClick={resetFilters}>Reset</Button>
                   </Grid>
                 </Grid>
                 <Grid

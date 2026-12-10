@@ -15,6 +15,8 @@ import Inventory from "./home/Inventory";
 import Reports from "./home/Reports";
 import EBSReports from "./home/EBSReport";
 import Setting from "./home/Setting";
+import WarrantyManagement from "./home/WarrantyManagement";
+import Booking from "../views/pos_management/Booking";
 import ChangePassword from "./home/ChangePassword";
 import { styled } from "@mui/material/styles";
 import bg from "../assets/images/bg.png";
@@ -59,6 +61,9 @@ const Home = () => {
               <Route path="/reports/*" element={<Reports />} />
               <Route path="/ebs-reports/*" element={<EBSReports />} />
               <Route path="/setting/*" element={<Setting />} />
+              <Route path="/booking/booking-details" element={<Booking />} />
+              <Route path="/booking" element={<Booking />} />
+              <Route path="/warranty-management/*" element={<WarrantyManagement />} />
             </Routes>
           </Item>
           <Footer />

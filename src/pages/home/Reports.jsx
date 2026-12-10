@@ -1,5 +1,5 @@
 import React from "react";
-import { Routes, Route } from "react-router-dom";
+import { Navigate, Routes, Route } from "react-router-dom";
 import {
   PostedSalesInvoice,
   SalesOrderList,
@@ -13,7 +13,6 @@ import {
   SalesReportAll,
   CreditSalesReport,
   TransferOrderReport,
-  SamsungWarrantyReport,
   SalesReturnList,
   SalesReturnReport,
   EmployeeEMIReport,
@@ -46,7 +45,7 @@ const Reports = () => {
         />
         <Route
           path="/samsung-warranty-report"
-          element={<SamsungWarrantyReport />}
+          element={<Navigate to="/home/warranty-management/warranty-report" replace />}
         />
         <Route
           path="/employee-emi-report"

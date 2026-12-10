@@ -1,4 +1,5 @@
 import { IconButton } from "@mui/material";
+import BookingStockStatus from "../ui/BookingStockStatus";
 import EditIcon from "@mui/icons-material/Edit";
 
 // ==================== Sales Report-All Headers =================================
@@ -34,8 +35,16 @@ export const sales_report_all_columns = (isMdUp) => {
         params?.row?.isTitle ? null : params?.row?.item_description || "---",
     },
     {
+      field: "serial_number",
+      headerName: "Serial No.",
+      flex: isMdUp ? 1.5 : undefined,
+      width: isMdUp ? undefined : 160,
+      valueGetter: (params) =>
+        params?.row?.isTitle ? null : params?.row?.serial_number || "—",
+    },
+    {
       field: "gross_amount",
-      headerName: "Gross Amount",
+      headerName: "Net Amount",
       flex: isMdUp ? 1 : undefined,
       width: isMdUp ? undefined : 140,
       valueGetter: (params) =>
@@ -48,14 +57,6 @@ export const sales_report_all_columns = (isMdUp) => {
       width: isMdUp ? undefined : 190,
       valueGetter: (params) =>
         params?.row?.isTitle ? null : params?.row?.discount_Value || "---",
-    },
-    {
-      field: "additional_Discount",
-      headerName: "Add. Dis",
-      flex: isMdUp ? 1.5 : undefined,
-      width: isMdUp ? undefined : 100,
-      valueGetter: (params) =>
-        params?.row?.isTitle ? null : params?.row?.additional_Discount || "---",
     },
     {
       field: "line_Discount_Amount",
@@ -77,7 +78,7 @@ export const sales_report_all_columns = (isMdUp) => {
     },
     {
       field: "tax_Amount",
-      headerName: "GST Amount",
+      headerName: "GST",
       flex: isMdUp ? 1.2 : undefined,
       width: isMdUp ? undefined : 120,
       valueGetter: (params) =>
@@ -85,11 +86,35 @@ export const sales_report_all_columns = (isMdUp) => {
     },
     {
       field: "net_amount",
-      headerName: "Net Amount",
+      headerName: "Gross Amount",
       flex: isMdUp ? 1.2 : undefined,
       width: isMdUp ? undefined : 180,
       valueGetter: (params) =>
         params?.row?.isTitle ? null : params?.row?.net_amount || "---",
+    },
+    {
+      field: "sales_return_pos_no",
+      headerName: "Return POS No.",
+      flex: isMdUp ? 1.5 : undefined,
+      width: isMdUp ? undefined : 160,
+      valueGetter: (params) =>
+        params?.row?.isTitle ? null : params?.row?.sales_return_pos_no || "—",
+    },
+    {
+      field: "sales_return_date",
+      headerName: "Return Date",
+      flex: isMdUp ? 1.2 : undefined,
+      width: isMdUp ? undefined : 130,
+      valueGetter: (params) =>
+        params?.row?.isTitle ? null : params?.row?.sales_return_date || "—",
+    },
+    {
+      field: "return_remarks",
+      headerName: "Return Remarks",
+      flex: isMdUp ? 1.6 : undefined,
+      width: isMdUp ? undefined : 180,
+      valueGetter: (params) =>
+        params?.row?.isTitle ? null : params?.row?.return_remarks || "—",
     },
   ];
 };
@@ -198,12 +223,6 @@ export const on_hand_report_columns = (isMdUp) => {
       width: isMdUp ? undefined : 120,
     },
     {
-      field: "imei_number",
-      headerName: "IMEI No",
-      flex: isMdUp ? 1.5 : undefined,
-      width: isMdUp ? undefined : 150,
-    },
-    {
       field: "sub_inventory_id",
       headerName: "Sub-Inventory",
       flex: isMdUp ? 1.5 : undefined,
@@ -214,6 +233,13 @@ export const on_hand_report_columns = (isMdUp) => {
       headerName: "Locator",
       flex: isMdUp ? 2 : undefined,
       width: isMdUp ? undefined : 160,
+    },
+    {
+      field: "booking_status",
+      headerName: "Booking Status",
+      flex: isMdUp ? 1.2 : undefined,
+      width: isMdUp ? undefined : 120,
+      renderCell: ({ value }) => <BookingStockStatus status={value} />,
     },
   ];
 };

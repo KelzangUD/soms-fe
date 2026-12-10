@@ -28,6 +28,7 @@ import DescriptionIcon from "@mui/icons-material/Description";
 import InventoryIcon from "@mui/icons-material/Inventory";
 import ShoppingCartIcon from "@mui/icons-material/ShoppingCart";
 import SettingsIcon from "@mui/icons-material/Settings";
+import BuildIcon from "@mui/icons-material/Build";
 import Route from "../../routes/Route";
 import Notification from "../../ui/Notification";
 
@@ -41,6 +42,7 @@ const iconList = [
   { role: "Reports", icon: <AssessmentIcon /> },
   { role: "EBS Report", icon: <DescriptionIcon /> },
   { role: "Settings", icon: <SettingsIcon /> },
+  { role: "Warranty Management", icon: <BuildIcon /> },
 ];
 
 const ModuleAccess = ({
