@@ -69,23 +69,18 @@ function RepairPostedReceipt({ receiptData }) {
       <p>Billing Office: {billingOffice || "—"}</p>
       <p>Cashier: {cashier || "—"}</p>
       <hr style={{ border: "1px dashed #000" }} />
-      <table style={{ width: "100%", borderCollapse: "collapse", tableLayout: "fixed" }}>
-        <thead><tr>{["Description", "Qty", "Serial", "Item price", "Item GST", "Service", "Service GST", "Line total"]
-          .map((heading) => <th key={heading} style={{ borderBottom: "1px solid #000", textAlign: "left", padding: "3px 2px", fontSize: "9px" }}>{heading}</th>)}</tr></thead>
-        <tbody>{items.map((item, index) => <tr key={`${item.itemNumber || item.itemNo || item.itemCode || index}`}>
-          <td style={{ borderBottom: "1px dashed #777", padding: "4px 2px", overflowWrap: "anywhere" }}>
-            {item.description || item.productName || item.itemName || item.itemDescription || "—"}
-            {(item.itemNumber || item.itemNo || item.itemCode) && <div>{item.itemNumber || item.itemNo || item.itemCode}</div>}
-          </td>
-          <td style={{ borderBottom: "1px dashed #777", padding: "4px 2px" }}>{item.quantity ?? item.qty ?? "—"}</td>
-          <td style={{ borderBottom: "1px dashed #777", padding: "4px 2px", overflowWrap: "anywhere" }}>{item.serialNumber || item.serialNo || "—"}</td>
-          <td style={{ borderBottom: "1px dashed #777", padding: "4px 2px", textAlign: "right" }}>{receiptAmount(item.itemPrice)}</td>
-          <td style={{ borderBottom: "1px dashed #777", padding: "4px 2px", textAlign: "right" }}>{receiptAmount(item.itemGst)}</td>
-          <td style={{ borderBottom: "1px dashed #777", padding: "4px 2px", textAlign: "right" }}>{receiptAmount(item.serviceCharge)}</td>
-          <td style={{ borderBottom: "1px dashed #777", padding: "4px 2px", textAlign: "right" }}>{receiptAmount(item.serviceChargeGst)}</td>
-          <td style={{ borderBottom: "1px dashed #777", padding: "4px 2px", textAlign: "right" }}>{receiptAmount(item.line_ItmAmt)}</td>
-        </tr>)}</tbody>
-      </table>
+      {items.map((item, index) => <div key={`${item.itemNumber || item.itemNo || item.itemCode || index}`}>
+        <p><strong>Description:</strong> {item.description || item.productName || item.itemName || item.itemDescription || "—"}</p>
+        {(item.itemNumber || item.itemNo || item.itemCode) && <p><strong>Item Code:</strong> {item.itemNumber || item.itemNo || item.itemCode}</p>}
+        <p><strong>Quantity:</strong> {item.quantity ?? item.qty ?? "—"}</p>
+        <p><strong>Serial No:</strong> {item.serialNumber || item.serialNo || "—"}</p>
+        <p><strong>Item Price (Nu):</strong> {receiptAmount(item.itemPrice)}</p>
+        <p><strong>Item GST (Nu):</strong> {receiptAmount(item.itemGst)}</p>
+        <p><strong>Service Charge (Nu):</strong> {receiptAmount(item.serviceCharge)}</p>
+        <p><strong>Service Charge GST (Nu):</strong> {receiptAmount(item.serviceChargeGst)}</p>
+        <p style={{ textAlign: "right" }}><strong>Line Total (Nu): {receiptAmount(item.line_ItmAmt)}</strong></p>
+        <hr style={{ border: "1px dashed #777" }} />
+      </div>)}
       <p>Gross Total (Nu): {receiptAmount(gross)}</p>
       <p>Discount (Nu): {receiptAmount(discount)}</p>
       <p>Total GST (Nu): {receiptAmount(gst)}</p>

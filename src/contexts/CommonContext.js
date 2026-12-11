@@ -19,7 +19,6 @@ export const CommonProvider = ({ children }) => {
   const [paymentOptions, setPaymentOptions] = useState([]);
   const [bankAccountNames, setBankAccountNames] = useState([]);
   const [requisitionType, setRequisitionType] = useState([]);
-  const [requisitionItems, setRequisitionItems] = useState([]);
   const [transferType, setTransferType] = useState([]);
   const [modeOfTransport, setModeOfTransport] = useState([]);
   const [fromSubInventory, setFromSubInventory] = useState([]);
@@ -147,12 +146,6 @@ export const CommonProvider = ({ children }) => {
     );
     if (res?.status === 200) {
       setRequisitionType(res?.data);
-    }
-  };
-  const fetchRequisitionItem = async () => {
-    const res = await Route("GET", "/Common/RequisitionItem", null, null, null);
-    if (res?.status === 200) {
-      setRequisitionItems(res?.data);
     }
   };
   const fetchTransferType = async () => {
@@ -334,7 +327,6 @@ export const CommonProvider = ({ children }) => {
     fetchServiceType();
     fetchPaymentOptions();
     fetchRequisitionType();
-    fetchRequisitionItem();
     fetchTransferType();
     fetchModeOfTransport();
     fetchFromSubInventory();
@@ -365,7 +357,6 @@ export const CommonProvider = ({ children }) => {
         fetchBankAccountName,
         bankAccountNames,
         requisitionType,
-        requisitionItems,
         transferType,
         modeOfTransport,
         fromSubInventory,
