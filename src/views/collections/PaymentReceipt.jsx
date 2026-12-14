@@ -70,6 +70,17 @@ const PaymentReceipt = () => {
   const [chequeCopy, setChequeCopy] = useState(null);
   const [paymentMethod, setPaymentMethod] = useState("1");
   const [isLoading, setIsLoading] = useState(false);
+  const clearCustomerDetails = (prev, updates = {}) => ({
+    ...prev,
+    ...updates,
+    accountCode: "",
+    name: "",
+    accountId: "",
+    acctKey: "",
+    outstandingBalance: "",
+    invoiceNo: "",
+    amount: "",
+  });
   useEffect(() => {
     fetchBankAccountName(paymentMethod);
   }, [paymentMethod]);
@@ -78,11 +89,12 @@ const PaymentReceipt = () => {
     e?.target?.value === "1"
       ? setDisablePaymentSelect(false)
       : setDisablePaymentSelect(true);
-    setPaymentReceiptDetails((prev) => ({
-      ...prev,
-      serviceType: e?.target?.value,
-      mobileNo: "",
-    }));
+    setPaymentReceiptDetails((prev) =>
+      clearCustomerDetails(prev, {
+        serviceType: e?.target?.value,
+        mobileNo: "",
+      }),
+    );
 
     e?.target?.value !== "1" &&
       setPaymentReceiptDetails((prev) => ({
@@ -92,18 +104,18 @@ const PaymentReceipt = () => {
   };
   const paymentHandle = (e) => {
     setIncorrectFormat(false);
-    setPaymentReceiptDetails((prev) => ({
-      ...prev,
-      payment: e?.target?.value,
-      mobileNo: "",
-    }));
+    setPaymentReceiptDetails((prev) =>
+      clearCustomerDetails(prev, {
+        payment: e?.target?.value,
+        mobileNo: "",
+      }),
+    );
   };
   const mobileNoHandle = (e) => {
     setIncorrectFormat(false);
-    setPaymentReceiptDetails((prev) => ({
-      ...prev,
-      mobileNo: e?.target?.value,
-    }));
+    setPaymentReceiptDetails((prev) =>
+      clearCustomerDetails(prev, { mobileNo: e?.target?.value }),
+    );
   };
   const fetchCustomerDetailsHandle = async () => {
     if (
@@ -168,7 +180,6 @@ const PaymentReceipt = () => {
     setPaymentReceiptDetails((prev) => ({
       ...prev,
       paymentType: e?.target?.value,
-      accountCode: e?.target?.value === "1" ? "1" : "2",
     }));
     setPaymentMethod(e?.target?.value);
     e?.target?.value !== "1"
@@ -253,6 +264,10 @@ const PaymentReceipt = () => {
     {
       key: "mobileNo",
       message: "Mobile Number/Account Code can not be empty!",
+    },
+    {
+      key: "accountCode",
+      message: "Please fetch customer details with a valid account code!",
     },
     { key: "paymentType", message: "Please Select Payment Method!" },
     { key: "bankId", message: "Please Select Bank Account" },

@@ -41,6 +41,13 @@ import dayjs from "dayjs";
 import { dateFormatter, downloadSampleHandle } from "../../util/CommonUtil";
 import { useCommon } from "../../contexts/CommonContext";
 
+const formatAmount = (value) => {
+  const amount = Number(value);
+  return Number.isFinite(amount) ? amount.toFixed(2) : "0.00";
+};
+
+const toCents = (value) => Math.round((Number(value) || 0) * 100);
+
 const SalesOrder = () => {
   const {
     salesType,
@@ -62,6 +69,7 @@ const SalesOrder = () => {
   const [editLineItemIndex, setEditLineItemIndex] = useState(null);
   const [editDetails, setEditDetails] = useState({});
   const [customersList, setCustomersList] = useState([]);
+  const [retailCustomerId, setRetailCustomerId] = useState(null);
   const [salesOrderDetails, setSalesOrderDetails] = useState({
     pos_no: "",
     postingDate: dateFormatter(new Date().toDateString()),
@@ -101,7 +109,7 @@ const SalesOrder = () => {
   });
   const [paymentLines, setPaymentLines] = useState([]);
   const [paymentLinesItem, setPaymentLinesItem] = useState({
-    paymentAmount: 0,
+    paymentAmount: "0.00",
     paymentTypeItem: "",
     paymentType: "",
     paymentTypeName: "",
@@ -156,24 +164,12 @@ const SalesOrder = () => {
   });
   const [downPaymentStatus, setDownPaymentStatus] = useState("Yes");
 
-  // const fetchCustomersList = async () => {
-  //   const res = await Route(
-  //     "GET",
-  //     `/Customer/Common/Fetch_All_Customers?salesType=${salesOrderDetails?.salesType}&userId=${user}`,
-  //     access_token,
-  //     null,
-  //     null
-  //   );
-  //   if (res?.status === 200) {
-  //     if (res?.data?.length === 0) {
-  //       setNotificationMsg("Customers Not Found");
-  //       setSeverity("info");
-  //       setShowNotification(true);
-  //     } else {
-  //       setCustomersList(res?.data);
-  //     }
-  //   }
-  // };
+  const getCustomerNumber = (customer) =>
+    customer?.customer_NUMBER ||
+    customer?.customerNumber ||
+    customer?.customerCode ||
+    "";
+
   const fetchCustomersList = async () => {
     const res = await Route(
       "GET",
@@ -191,24 +187,43 @@ const SalesOrder = () => {
       } else {
         setCustomersList(res?.data);
 
-        // Call customer details API
-        const customerID = res?.data?.[0]?.customerId;
+        // Retail sales use the default retail customer account. Load its code
+        // immediately so it is included in the sales header submitted to the API.
+        if (salesOrderDetails?.salesType === 1) {
+          const customerID = res?.data?.[0]?.customerId;
+          setRetailCustomerId(customerID || null);
 
-        if (customerID) {
-          const customerRes = await Route(
-            "GET",
-            `/Customer/Common/Fetch_Customer_Dtls?customerId=${customerID}`,
-            access_token,
-            null,
-            null
-          );
-
-          if (customerRes?.status === 200) {
+          const customerNumberFromList = getCustomerNumber(res?.data?.[0]);
+          if (customerNumberFromList) {
             setSalesOrderDetails((prev) => ({
               ...prev,
-              customerNumber: customerRes?.data?.customer_NUMBER,
-              customerTypeId: customerRes?.data?.customerTypeId,
+              customerNumber:
+                prev.salesType === 1
+                  ? customerNumberFromList
+                  : prev.customerNumber,
             }));
+          }
+
+          if (customerID) {
+            const customerRes = await Route(
+              "GET",
+              `/Customer/Common/Fetch_Customer_Dtls?customerId=${customerID}`,
+              access_token,
+              null,
+              null,
+            );
+
+            if (customerRes?.status === 200) {
+              setSalesOrderDetails((prev) =>
+                prev.salesType === 1
+                  ? {
+                      ...prev,
+                      customerNumber: getCustomerNumber(customerRes?.data),
+                      customerTypeId: customerRes?.data?.customerTypeId,
+                    }
+                  : prev,
+              );
+            }
           }
         }
       }
@@ -236,7 +251,7 @@ const SalesOrder = () => {
       setSalesOrderDetails((prev) => ({
         ...prev,
         mobileNo: res?.data?.mobile_NUMBER,
-        customerNumber: res?.data?.customer_NUMBER,
+        customerNumber: getCustomerNumber(res?.data),
         address: res?.data?.address1,
         address1: res?.data?.address2,
         city: res?.data?.city,
@@ -408,8 +423,8 @@ const SalesOrder = () => {
       ...prev,
       paymentAmount:
         salesOrderDetails?.salesType === 5
-          ? linesAmount?.actualDownPayment
-          : linesAmount?.netAmount,
+          ? formatAmount(linesAmount?.actualDownPayment)
+          : formatAmount(linesAmount?.netAmount),
     }));
   }, [
     salesOrderDetails?.salesType,
@@ -613,6 +628,12 @@ const SalesOrder = () => {
       paymentAmount: e?.target?.value,
     }));
   };
+  const paymentAmountBlurHandle = () => {
+    setPaymentLinesItem((prev) => ({
+      ...prev,
+      paymentAmount: formatAmount(prev.paymentAmount),
+    }));
+  };
   const paymentHandle = (e) => {
     setPaymentLinesItem((prev) => ({
       ...prev,
@@ -656,7 +677,7 @@ const SalesOrder = () => {
   const addPaymentItemHandle = () => {
     setPaymentLines((prev) => [...prev, paymentLinesItem]);
     setPaymentLinesItem({
-      paymentAmount: 0,
+      paymentAmount: "0.00",
       paymentTypeItem: "",
       paymentType: "",
       paymentTypeName: "",
@@ -709,6 +730,7 @@ const SalesOrder = () => {
   }, [lineItems]);
   const resetStateHandle = () => {
     setCustomersList([]);
+    setRetailCustomerId(null);
     setSalesOrderDetails((prev) => ({
       ...prev,
       postingDate: dateFormatter(dayjs(new Date())),
@@ -739,7 +761,7 @@ const SalesOrder = () => {
     setPaymentLines([]);
     setPaymentLinesItem((prev) => ({
       ...prev,
-      paymentAmount: 0,
+      paymentAmount: "0.00",
       paymentType: "",
       paymentTypeName: "",
       bankAccountNumber: "",
@@ -791,23 +813,23 @@ const SalesOrder = () => {
   };
   const validatePayment = () => {
     if (!salesOrderDetails) return false;
-    let expectedAmount = 0;
+    let expectedAmountInCents = 0;
     let message = "";
     if (salesOrderDetails.salesType !== 5) {
-      expectedAmount = parseInt(linesAmount?.netAmount) || 0;
+      expectedAmountInCents = toCents(linesAmount?.netAmount);
       message = "Total Payment is Not equal to Net Payment!";
     } else {
-      expectedAmount = parseInt(linesAmount?.actualDownPayment) || 0;
+      expectedAmountInCents = toCents(linesAmount?.actualDownPayment);
       message = "Total Payment is Not equal to Actual Payment!";
     }
-    const totalPayment = paymentLines?.length
+    const totalPaymentInCents = paymentLines?.length
       ? paymentLines.reduce(
           (accumulator, currentObject) =>
-            accumulator + (parseInt(currentObject?.paymentAmount) || 0),
+            accumulator + toCents(currentObject?.paymentAmount),
           0,
         )
       : 0;
-    if (expectedAmount !== totalPayment) {
+    if (expectedAmountInCents !== totalPaymentInCents) {
       setNotificationMsg(message);
       setSeverity("info");
       setShowNotification(true);
@@ -822,11 +844,51 @@ const SalesOrder = () => {
     return true;
   };
 
+  const getRetailSalesHeader = async () => {
+    if (salesOrderDetails.salesType !== 1 || salesOrderDetails.customerNumber) {
+      return salesOrderDetails;
+    }
+
+    const customerID = retailCustomerId || customersList?.[0]?.customerId;
+    if (!customerID) {
+      setNotificationMsg("Retail customer code is not available. Please try again.");
+      setSeverity("info");
+      setShowNotification(true);
+      return null;
+    }
+
+    const customerRes = await Route(
+      "GET",
+      `/Customer/Common/Fetch_Customer_Dtls?customerId=${customerID}`,
+      access_token,
+      null,
+      null,
+    );
+    const customerNumber = getCustomerNumber(customerRes?.data);
+
+    if (customerRes?.status !== 200 || !customerNumber) {
+      setNotificationMsg("Unable to load the retail customer code. Please try again.");
+      setSeverity("error");
+      setShowNotification(true);
+      return null;
+    }
+
+    const salesHeaderDtls = {
+      ...salesOrderDetails,
+      customerNumber,
+      customerTypeId: customerRes?.data?.customerTypeId,
+    };
+    setSalesOrderDetails(salesHeaderDtls);
+    return salesHeaderDtls;
+  };
+
   const postHandle = async () => {
-    console.log(salesOrderDetails)
     if (validatePayment()) {
       setIsLoading(true);
       try {
+        const salesHeaderDtls = await getRetailSalesHeader();
+        if (!salesHeaderDtls) return;
+
         let formData = new FormData();
         if (paymentLines && parseInt(paymentLinesItem.paymentType) === 2) {
           for (let i = 0; i < paymentLines?.length; i++) {
@@ -839,7 +901,7 @@ const SalesOrder = () => {
         formData?.append("storeName", userDetails?.regionName);
         let data = {
           paymentLinesDtls: paymentLines,
-          salesHeaderDtls: salesOrderDetails,
+          salesHeaderDtls,
           linesAmountDtls: {
             grossTotal: linesAmount?.grossTotal,
             taxAmount: linesAmount?.taxAmt,
@@ -1217,7 +1279,7 @@ const SalesOrder = () => {
                         <TextField
                           label="Advance Amount"
                           name="advance_amount"
-                          value={0}
+                          value={formatAmount(0)}
                           disabled
                         />
                       </Grid>
@@ -1225,7 +1287,7 @@ const SalesOrder = () => {
                         <TextField
                           label="Down Payment Amount"
                           name="down_payment_amount"
-                          value={0}
+                          value={formatAmount(0)}
                           disabled
                         />
                       </Grid>
@@ -1233,7 +1295,7 @@ const SalesOrder = () => {
                         <TextField
                           label="Interest Amount"
                           name="interest_amount"
-                          value={salesOrderDetails?.interest}
+                          value={formatAmount(salesOrderDetails?.interest)}
                           disabled
                         />
                       </Grid>
@@ -1241,7 +1303,7 @@ const SalesOrder = () => {
                         <TextField
                           label="Final Amount"
                           name="city"
-                          value={salesOrderDetails?.amount}
+                          value={formatAmount(salesOrderDetails?.amount)}
                           disabled
                         />
                       </Grid>
@@ -1528,9 +1590,8 @@ const SalesOrder = () => {
                       name="payment_amount"
                       required
                       onChange={paymentAmountHandle}
-                      value={
-                        Math.round(paymentLinesItem?.paymentAmount * 100) / 100
-                      }
+                      onBlur={paymentAmountBlurHandle}
+                      value={paymentLinesItem?.paymentAmount}
                     />
                   </Grid>
                   <Grid item xs={12} md={3}>

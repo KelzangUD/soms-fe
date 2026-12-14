@@ -201,8 +201,9 @@ const OnHandReport = () => {
     doc.save("OnHand_Report");
   };
 
-  const columns = scope.isRegional
-    ? [{ field: "store_name", headerName: "Office", width: 200 }, ...on_hand_report_columns(isMdUp)]
+  const showStoreName = scope.isRegional || details.storeName === "ALL";
+  const columns = showStoreName
+    ? [{ field: "store_name", headerName: "Store Name", width: 200 }, ...on_hand_report_columns(isMdUp)]
     : on_hand_report_columns(isMdUp);
   return (
     <>
