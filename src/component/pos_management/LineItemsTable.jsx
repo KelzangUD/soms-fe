@@ -12,6 +12,11 @@ import {
 import DeleteIcon from "@mui/icons-material/Delete";
 import EditIcon from "@mui/icons-material/Edit";
 
+const formatAmount = (value) => {
+  const amount = Number(value);
+  return Number.isFinite(amount) ? amount.toFixed(2) : "0.00";
+};
+
 const LineItemsTable = ({
   lineItems,
   deleteLineItemHandle,
@@ -54,16 +59,16 @@ const LineItemsTable = ({
                     {item?.description}
                   </TableCell>
                   <TableCell align="right">{item?.qty}</TableCell>
-                  <TableCell align="right">{item?.mrp}</TableCell>
-                  <TableCell align="right">{item?.taxAmt}</TableCell>
-                  <TableCell align="right">0</TableCell>
+                  <TableCell align="right">{formatAmount(item?.mrp)}</TableCell>
+                  <TableCell align="right">{formatAmount(item?.taxAmt)}</TableCell>
+                  <TableCell align="right">{formatAmount(0)}</TableCell>
                   <TableCell align="right">
-                    {item?.additionalDiscount}
+                    {formatAmount(item?.additionalDiscount)}
                   </TableCell>
-                  <TableCell align="right">{item?.tdsAmount}</TableCell>
-                  <TableCell align="right">{item?.upiAmt}</TableCell>
-                  <TableCell align="right">{item?.discountedAmount}</TableCell>
-                  <TableCell align="right">{item?.lineItemAmt}</TableCell>
+                  <TableCell align="right">{formatAmount(item?.tdsAmount)}</TableCell>
+                  <TableCell align="right">{formatAmount(item?.upiAmt)}</TableCell>
+                  <TableCell align="right">{formatAmount(item?.discountedAmount)}</TableCell>
+                  <TableCell align="right">{formatAmount(item?.lineItemAmt)}</TableCell>
                   <TableCell align="right">
                     <ButtonGroup variant="text" aria-label="Basic button group">
                       <IconButton
@@ -88,70 +93,70 @@ const LineItemsTable = ({
               <TableCell colSpan={9} />
               <TableCell colSpan={1}>Gross Total</TableCell>
               <TableCell align="right">
-                {Math.round(linesAmount?.grossTotal * 100) / 100}
+                {formatAmount(linesAmount?.grossTotal)}
               </TableCell>
             </TableRow>
             <TableRow>
               <TableCell colSpan={9} />
               <TableCell colSpan={1}>GST Amount</TableCell>
-              <TableCell align="right">{linesAmount?.taxAmt}</TableCell>
+              <TableCell align="right">{formatAmount(linesAmount?.taxAmt)}</TableCell>
             </TableRow>
             <TableRow>
               <TableCell colSpan={9} />
               <TableCell colSpan={1}>Disc/Comm Amount</TableCell>
-              <TableCell align="right">0</TableCell>
+              <TableCell align="right">{formatAmount(0)}</TableCell>
             </TableRow>
             <TableRow>
               <TableCell colSpan={9} />
               <TableCell colSpan={1}>Discretional Discount</TableCell>
-              <TableCell align="right">0</TableCell>
+              <TableCell align="right">{formatAmount(0)}</TableCell>
             </TableRow>
             <TableRow>
               <TableCell colSpan={9} />
               <TableCell colSpan={1}>Lots of Sales Discount</TableCell>
-              <TableCell align="right">0</TableCell>
+              <TableCell align="right">{formatAmount(0)}</TableCell>
             </TableRow>
             <TableRow>
               <TableCell colSpan={9} />
               <TableCell colSpan={1}>TDS Amount</TableCell>
-              <TableCell align="right">{linesAmount?.tdsAmount}</TableCell>
+              <TableCell align="right">{formatAmount(linesAmount?.tdsAmount)}</TableCell>
             </TableRow>
             <TableRow>
               <TableCell colSpan={9} />
               <TableCell colSpan={1}>Advance Amount</TableCell>
-              <TableCell align="right">0</TableCell>
+              <TableCell align="right">{formatAmount(0)}</TableCell>
             </TableRow>
             <TableRow>
               <TableCell colSpan={9} />
               <TableCell colSpan={1}>Down Payment Amount</TableCell>
               <TableCell align="right">
-                {linesAmount?.actualDownPayment}
+                {formatAmount(linesAmount?.actualDownPayment)}
               </TableCell>
             </TableRow>
             <TableRow>
               <TableCell colSpan={9} />
               <TableCell colSpan={1}>Discounted Amount</TableCell>
               <TableCell align="right">
-                {Math.round(linesAmount?.discountedAmount * 100) / 100}
+                {formatAmount(linesAmount?.discountedAmount)}
               </TableCell>
             </TableRow>
             <TableRow>
               <TableCell colSpan={9} />
               <TableCell colSpan={1}>Transaction Fees</TableCell>
               <TableCell align="right">
-                {linesAmount?.upiAmt}
+                {formatAmount(linesAmount?.upiAmt)}
               </TableCell>
             </TableRow>
             <TableRow>
               <TableCell colSpan={9} />
               <TableCell colSpan={1}>Interest Amount</TableCell>
-              <TableCell align="right">0</TableCell>
+              <TableCell align="right">{formatAmount(0)}</TableCell>
             </TableRow>
             <TableRow>
               <TableCell colSpan={9} />
               <TableCell colSpan={1}>Net Total (Nu)</TableCell>
               <TableCell align="right">
-                {Math.round(linesAmount?.netAmount * 100) / 100}
+                {formatAmount(linesAmount?.netAmount)}
               </TableCell>
             </TableRow>
           </TableBody>

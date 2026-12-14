@@ -26,6 +26,14 @@ const PaymentReceiptCustomerDetails = ({ paymentReceiptDetails }) => {
           </Grid>
           <Grid item marginX={1.5}>
             <TextField
+              label="Account Code"
+              name="account_code"
+              disabled
+              value={paymentReceiptDetails?.accountCode}
+            />
+          </Grid>
+          <Grid item marginX={1.5}>
+            <TextField
               label="Account Id"
               name="account_id"
               disabled
