@@ -49,37 +49,6 @@ export default function RetailRepairLookups({ context, warrantyStatus, onAdd }) 
     }
     return null;
   };
-  const requestServiceChargeQuote = async () => {
-    setBusy(true);
-    setError("");
-    try {
-      const response = await Route("POST", "/warranty-repair/service-charge/quote",
-        localStorage.getItem("access_token"), {
-          itemCode: serviceChargeItemCode,
-          originalPosNo: context?.originalPosNo,
-          originalDeviceSerialNo: context?.serialNumber,
-          warrantyStatus,
-        }, null, "application/json", undefined, { redirectOnForbidden: false });
-      if (response?.status === 200) {
-        const serviceLine = response.data;
-        setLine({
-          ...serviceLine,
-          itemNo: serviceLine?.itemNo ?? serviceChargeItemCode,
-          qty: serviceLine?.quantity ?? 1,
-          isServiceCharge: true,
-          priceResolved: true,
-          pricingRequired: false,
-          priceLocatorDTOs: [],
-        });
-        return;
-      }
-      setError(warrantyError(response, "Unable to quote the Honor service charge."));
-    } catch {
-      setError("Unable to quote the Honor service charge.");
-    } finally {
-      setBusy(false);
-    }
-  };
 
   const resolveVariant = async (item, searchParams, pricingId) => {
     setLine((current) => ({ ...current, pricingLoading: true, priceResolved: false }));
@@ -148,8 +117,9 @@ export default function RetailRepairLookups({ context, warrantyStatus, onAdd }) 
     setPartCode("");
     const results = await request("parts", { description: value.trim(), salesType: retailSalesType });
     if (results) {
-      setParts(results);
-      if (!results.length) setError("No matching parts are available at your assigned location.");
+      const physicalParts = results.filter((part) => part?.itemNumber !== serviceChargeItemCode && part?.itemNo !== serviceChargeItemCode);
+      setParts(physicalParts);
+      if (!physicalParts.length) setError("No matching parts are available at your assigned location.");
     }
   };
 
@@ -157,10 +127,6 @@ export default function RetailRepairLookups({ context, warrantyStatus, onAdd }) 
     setPartCode(itemNumber);
     if (!warrantyStatus) {
       setError("Select the warranty status before searching repair stock.");
-      return;
-    }
-    if (itemNumber === serviceChargeItemCode) {
-      await requestServiceChargeQuote();
       return;
     }
     await check({ item: itemNumber });
