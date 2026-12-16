@@ -111,9 +111,7 @@ export default function RetailRepairSaleForm({ context, intake, lines, setLines,
   const previousLines = useRef(lines);
   const retailCustomer = customers[0];
   const customerNumber = retailCustomer?.customerNumber || "";
-  const isHonorDevice = String(context?.brand ?? context?.brandName ?? context?.deviceBrand ?? context?.originalDeviceBrand
-    ?? context?.originalDevice?.brand ?? context?.originalDeviceDetails?.brand ?? "")
-    .trim().toUpperCase() === "HONOR";
+  const isHonorDevice = /\bHONOR\b/i.test(String(context?.itemName ?? ""));
 
   const openRepairReceipt = () => {
     if (!postedPosNo) return;
