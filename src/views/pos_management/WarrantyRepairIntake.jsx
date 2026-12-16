@@ -10,6 +10,10 @@ import { warrantyError } from "../../services/warrantyReplacementService";
 const emptyIntake = { customerName: "", mobileNo: "", reportedIssue: "", qclReferenceNo: "",
   coverageDecision: "", coverageReason: "", warrantyStatus: "", serviceOutcome: "" };
 const fieldGrid = { display: "grid", gridTemplateColumns: { xs: "1fr", sm: "repeat(2, minmax(0, 1fr))" }, gap: 2 };
+const serviceChargeItemCode = "OM-SVC-0000047";
+const honorServiceDescription = "Honered Services charges";
+const deviceBrand = (device) => device?.brand ?? device?.brandName ?? device?.deviceBrand ?? device?.originalDeviceBrand
+  ?? device?.originalDevice?.brand ?? device?.originalDeviceDetails?.brand ?? "";
 
 export default function WarrantyRepairIntake() {
   const [params] = useSearchParams();
@@ -19,6 +23,7 @@ export default function WarrantyRepairIntake() {
   const [error, setError] = useState("");
   const [intake, setIntake] = useState(emptyIntake);
   const [lines, setLines] = useState([]);
+  const [serviceQuoteError, setServiceQuoteError] = useState("");
   const updateField = (event) => {
     const { name, value } = event.target;
     setIntake((previous) => ({ ...previous, [name]: value }));
@@ -29,6 +34,7 @@ export default function WarrantyRepairIntake() {
     setError("");
     setIntake(emptyIntake);
     setLines([]);
+    setServiceQuoteError("");
     if (!serialNumber || !originalPosNo) {
       setError("Open Repair from a device row in Warranty Report.");
       return;
@@ -46,6 +52,45 @@ export default function WarrantyRepairIntake() {
     return () => { active = false; };
   }, [serialNumber, originalPosNo]);
 
+  useEffect(() => {
+    const isHonor = String(deviceBrand(context)).trim().toUpperCase() === "HONOR";
+    setLines((previous) => previous.filter((line) => !line.isServiceCharge));
+    setServiceQuoteError("");
+    if (!context || !isHonor || !intake.warrantyStatus) return undefined;
+
+    let active = true;
+    Route("POST", "/warranty-repair/service-charge/quote", localStorage.getItem("access_token"), {
+      itemCode: serviceChargeItemCode,
+      originalDeviceSerialNo: context.serialNumber,
+      originalPosNo: context.originalPosNo,
+      warrantyStatus: intake.warrantyStatus,
+    }, null, "application/json", undefined, { redirectOnForbidden: false })
+      .then((response) => {
+        if (!active) return;
+        if (response?.status !== 200) {
+          setServiceQuoteError(warrantyError(response, "Unable to load the Honor service charge."));
+          return;
+        }
+        setLines((previous) => [
+          ...previous.filter((line) => !line.isServiceCharge),
+          {
+            ...response.data,
+            key: crypto.randomUUID(),
+            itemNo: response.data?.itemNo ?? serviceChargeItemCode,
+            description: honorServiceDescription,
+            qty: 1,
+            quantity: 1,
+            isServiceCharge: true,
+            priceResolved: true,
+            pricingRequired: false,
+            priceLocatorDTOs: [],
+          },
+        ]);
+      })
+      .catch(() => { if (active) setServiceQuoteError("Unable to load the Honor service charge."); });
+    return () => { active = false; };
+  }, [context, intake.warrantyStatus]);
+
   return <Stack spacing={2.5} sx={{ p: { xs: 1.5, md: 3 }, maxWidth: 1440, mx: "auto" }}>
     <Box>
       <Title title="Warranty Repair" />
@@ -57,6 +102,7 @@ export default function WarrantyRepairIntake() {
       </Stack>
     </Box>
     {error && <Alert severity="error">{error}</Alert>}
+    {serviceQuoteError && <Alert severity="error">{serviceQuoteError}</Alert>}
     {!error && !context && <LinearProgress aria-label="Loading repair details" />}
     {context && <>
       <Card variant="outlined">
@@ -105,7 +151,7 @@ export default function WarrantyRepairIntake() {
           })} /></CardContent>
       </Card>
       <RetailRepairSaleForm key={context.originalPosNo + ":" + context.serialNumber} context={context}
-        intake={intake} lines={lines} setLines={setLines} />
+        intake={intake} lines={lines} setLines={setLines} serviceQuoteError={serviceQuoteError} />
     </>}
   </Stack>;
 }

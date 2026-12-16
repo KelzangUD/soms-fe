@@ -87,7 +87,7 @@ function Section({ title, subtitle, children }) {
   </Card>;
 }
 
-export default function RetailRepairSaleForm({ context, intake, lines, setLines }) {
+export default function RetailRepairSaleForm({ context, intake, lines, setLines, serviceQuoteError = "" }) {
   const { paymentType, banks, fetchBankBasedOnPaymentType } = useCommon();
   const productType = 3;
   const canWaive = getPagePermissions("Warranty Repair").includes("Waive Repair Charges");
@@ -111,6 +111,9 @@ export default function RetailRepairSaleForm({ context, intake, lines, setLines 
   const previousLines = useRef(lines);
   const retailCustomer = customers[0];
   const customerNumber = retailCustomer?.customerNumber || "";
+  const isHonorDevice = String(context?.brand ?? context?.brandName ?? context?.deviceBrand ?? context?.originalDeviceBrand
+    ?? context?.originalDevice?.brand ?? context?.originalDeviceDetails?.brand ?? "")
+    .trim().toUpperCase() === "HONOR";
 
   const openRepairReceipt = () => {
     if (!postedPosNo) return;
@@ -255,8 +258,9 @@ export default function RetailRepairSaleForm({ context, intake, lines, setLines 
     !intake.coverageDecision && "Select the coverage decision",
     !intake.coverageReason.trim() && "Enter the coverage reason",
     !intake.serviceOutcome && "Select the service outcome",
-    intake.warrantyStatus === "OUT_OF_WARRANTY" && lines.filter((line) => line.isServiceCharge).length !== 1
-      && "Add exactly one Honor service charge item for an out-of-warranty repair",
+    serviceQuoteError && "Honor service-charge quote must be loaded before posting",
+    isHonorDevice && intake.warrantyStatus && lines.filter((line) => line.isServiceCharge).length !== 1
+      && "The Honor service-charge line has not loaded",
     !allLinesResolved && "Resolve the price variant for each repair item",
     lines.some((line) => !line.isServiceCharge && line.waived && !line.waiverReason?.trim()) && "Enter a reason for each waived item charge",
     !context.originalPosNo || !context.serialNumber ? "Original sale details are missing" : "",
