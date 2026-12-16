@@ -161,7 +161,7 @@ export default function RetailRepairSaleForm({ context, intake, lines, setLines,
   const displayedNet = quotePayable;
   const quoteLines = findQuoteLines(quote);
   const quoteLineFor = (line, index) => quoteLines.find((charge) =>
-    charge.itemNo === line.itemNo || charge.itemNumber === line.itemNo) ?? quoteLines[index] ?? {};
+    charge.itemNo === line.itemNo || charge.itemNumber === line.itemNo || charge.itemCode === line.itemNo) ?? quoteLines[index] ?? {};
   const quotedItemLines = lines.map((line, index) => {
     const quoteLine = quoteLineFor(line, index);
     const lineValues = { ...line };
@@ -174,6 +174,16 @@ export default function RetailRepairSaleForm({ context, intake, lines, setLines,
       serialNo: quoteLine.serialNo ?? quoteLine.serialNumber ?? line.serialNo,
       imeiNo: quoteLine.imeiNo ?? quoteLine.imeiNumber ?? line.imeiNo,
       qty: quoteLine.quantity ?? quoteLine.qty ?? line.qty ?? 1,
+      quantity: quoteLine.quantity ?? quoteLine.qty ?? line.quantity ?? line.qty ?? 1,
+      // QuoteRepair is authoritative. Map its returned values to the sales-line
+      // fields validated by UpdateItemSales; do not reuse stale lookup amounts.
+      mrp: quoteLine.originalMop ?? quoteLine.standard ?? line.mrp,
+      sellingPrice: quoteLine.revisedMop ?? quoteLine.standard ?? line.sellingPrice,
+      taxAmount: quoteLine.gst ?? line.taxAmount ?? line.taxAmt,
+      lineItemAmt: quoteLine.payable ?? line.lineItemAmt,
+      amountExclTax: quoteLine.taxable ?? line.amountExclTax,
+      serviceCharge: quoteLine.serviceCharge ?? line.serviceCharge ?? 0,
+      serviceChargeGst: quoteLine.serviceChargeGst ?? line.serviceChargeGst ?? 0,
     };
   });
   useEffect(() => {
