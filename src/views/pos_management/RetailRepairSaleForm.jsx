@@ -155,6 +155,9 @@ export default function RetailRepairSaleForm({ context, intake, lines, setLines,
   const quote = quoteResult?.detailsKey === detailsKey ? quoteResult.quote : null;
   const quotePayable = valueFrom(quote, ["payable"]);
   const quoteVersion = valueFrom(quote, ["quoteVersion"]);
+  const quoteGross = valueFrom(quote, ["gross", "grossTotal", "grossTotalAmount"]);
+  const quoteTax = valueFrom(quote, ["gst", "totalGst", "totalGstAmount", "taxAmount"]);
+  const quoteDiscount = valueFrom(quote, ["discount", "discountAmount"]);
   const quoteServiceCharge = valueFrom(quote, ["serviceCharge", "serviceFee", "serviceChargeAmount", "standard"]);
   const displayedGross = valueFrom(quote, ["grossTotal", "grossTotalAmount", "totalGross", "totalGrossAmount", "grossAmount", "grossPayable", "grossPayableAmount", "gross", "sellingPrice"]);
   const displayedGst = valueFrom(quote, ["totalGstAmount", "totalGSTAmount", "totalGST", "totalGst", "gstTotal", "totalTaxAmount", "totalTaxAmt", "gstAmount", "taxAmount", "tax", "gst"]);
@@ -164,21 +167,20 @@ export default function RetailRepairSaleForm({ context, intake, lines, setLines,
     charge.itemNo === line.itemNo || charge.itemNumber === line.itemNo || charge.itemCode === line.itemNo) ?? quoteLines[index] ?? {};
   const quotedItemLines = lines.map((line, index) => {
     const quoteLine = quoteLineFor(line, index);
-    const lineValues = { ...line };
-    ["key", "priceResolved", "pricingRequired", "pricingLoading", "priceLocatorDTOs",
-      "selectedPricingId", "waived", "waiverReason", "isServiceCharge"].forEach((field) => delete lineValues[field]);
     return {
-      ...lineValues,
-      ...quoteLine,
       itemNo: quoteLine.itemNo ?? quoteLine.itemNumber ?? line.itemNo,
-      serialNo: quoteLine.serialNo ?? quoteLine.serialNumber ?? line.serialNo,
-      imeiNo: quoteLine.imeiNo ?? quoteLine.imeiNumber ?? line.imeiNo,
       qty: quoteLine.quantity ?? quoteLine.qty ?? line.qty ?? 1,
       quantity: quoteLine.quantity ?? quoteLine.qty ?? line.quantity ?? line.qty ?? 1,
-      // QuoteRepair is authoritative. Map its returned values to the sales-line
-      // fields validated by UpdateItemSales; do not reuse stale lookup amounts.
-      mrp: quoteLine.originalMop ?? quoteLine.standard ?? line.mrp,
-      sellingPrice: quoteLine.revisedMop ?? quoteLine.standard ?? line.sellingPrice,
+      description: quoteLine.description ?? quoteLine.itemName ?? line.description,
+      serialNo: quoteLine.serialNo ?? quoteLine.serialNumber ?? line.serialNo,
+      imeiNo: quoteLine.imeiNo ?? quoteLine.imeiNumber ?? line.imeiNo,
+      pricedIdForVarientCode: line.pricedIdForVarientCode ?? null,
+      // QuoteRepair is authoritative. Submit only the canonical sales-line
+      // values validated by UpdateItemSales, never quote display fields.
+      mrp: quoteLine.standard ?? line.mrp,
+      mop: quoteLine.standard ?? line.mop ?? line.mrp,
+      sellingPrice: quoteLine.taxable ?? quoteLine.revisedMop ?? line.sellingPrice,
+      taxPercentage: quoteLine.taxPercentage ?? line.taxPercentage,
       taxAmount: quoteLine.gst ?? line.taxAmount ?? line.taxAmt,
       lineItemAmt: quoteLine.payable ?? line.lineItemAmt,
       amountExclTax: quoteLine.taxable ?? line.amountExclTax,
@@ -296,6 +298,12 @@ export default function RetailRepairSaleForm({ context, intake, lines, setLines,
         // submission root; retain them in repairDetails for compatibility.
         expectedPayable: quotePayable,
         quoteVersion,
+        linesAmountDtls: {
+          grossTotal: quoteGross,
+          discountAmount: quoteDiscount ?? 0,
+          taxAmount: quoteTax,
+          netAmount: quotePayable,
+        },
         paymentLinesDtls: payments.map(({ paymentType, bankAccountNumber, paymentAmount,
           chequeNumber, chequeDate, cardNumber }) => ({ paymentType, bankAccountNumber,
           paymentAmount, chequeNumber, chequeDate, cardNumber })),
