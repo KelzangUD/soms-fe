@@ -12,8 +12,7 @@ const emptyIntake = { customerName: "", mobileNo: "", reportedIssue: "", qclRefe
 const fieldGrid = { display: "grid", gridTemplateColumns: { xs: "1fr", sm: "repeat(2, minmax(0, 1fr))" }, gap: 2 };
 const serviceChargeItemCode = "OM-SVC-0000047";
 const honorServiceDescription = "Honered Services charges";
-const deviceBrand = (device) => device?.brand ?? device?.brandName ?? device?.deviceBrand ?? device?.originalDeviceBrand
-  ?? device?.originalDevice?.brand ?? device?.originalDeviceDetails?.brand ?? "";
+const isHonorDevice = (device) => /\bHONOR\b/i.test(String(device?.itemName ?? ""));
 
 export default function WarrantyRepairIntake() {
   const [params] = useSearchParams();
@@ -53,7 +52,7 @@ export default function WarrantyRepairIntake() {
   }, [serialNumber, originalPosNo]);
 
   useEffect(() => {
-    const isHonor = String(deviceBrand(context)).trim().toUpperCase() === "HONOR";
+    const isHonor = isHonorDevice(context);
     setLines((previous) => previous.filter((line) => !line.isServiceCharge));
     setServiceQuoteError("");
     if (!context || !isHonor || !intake.warrantyStatus) return undefined;
@@ -61,13 +60,13 @@ export default function WarrantyRepairIntake() {
     let active = true;
     Route("POST", "/warranty-repair/service-charge/quote", localStorage.getItem("access_token"), {
       itemCode: serviceChargeItemCode,
-      originalDeviceSerialNo: context.serialNumber,
-      originalPosNo: context.originalPosNo,
+      originalDeviceSerialNo: serialNumber,
+      originalPosNo,
       warrantyStatus: intake.warrantyStatus,
     }, null, "application/json", undefined, { redirectOnForbidden: false })
       .then((response) => {
         if (!active) return;
-        if (response?.status !== 200) {
+        if (!(response?.status >= 200 && response?.status < 300)) {
           setServiceQuoteError(warrantyError(response, "Unable to load the Honor service charge."));
           return;
         }
@@ -76,7 +75,7 @@ export default function WarrantyRepairIntake() {
           {
             ...response.data,
             key: crypto.randomUUID(),
-            itemNo: response.data?.itemNo ?? serviceChargeItemCode,
+            itemNo: serviceChargeItemCode,
             description: honorServiceDescription,
             qty: 1,
             quantity: 1,
@@ -89,7 +88,7 @@ export default function WarrantyRepairIntake() {
       })
       .catch(() => { if (active) setServiceQuoteError("Unable to load the Honor service charge."); });
     return () => { active = false; };
-  }, [context, intake.warrantyStatus]);
+  }, [context, intake.warrantyStatus, serialNumber, originalPosNo]);
 
   return <Stack spacing={2.5} sx={{ p: { xs: 1.5, md: 3 }, maxWidth: 1440, mx: "auto" }}>
     <Box>
