@@ -132,8 +132,8 @@ export default function RetailRepairSaleForm({ context, intake, lines, setLines 
   const details = {
     salesHeaderDtls: { salesType: 1, productType: Number(productType), customerNumber, storeName: context.storeName,
       customerName: intake.customerName, mobileNo: intake.mobileNo, advanceAmt: 0 },
-    itemLinesDtls: lines.map(({ itemNo, serialNo, imeiNo, pricedIdForVarientCode }) =>
-      ({ itemNo, serialNo, imeiNo, qty: 1, pricedIdForVarientCode })),
+    itemLinesDtls: lines.map(({ itemNo, serialNo, imeiNo, qty, pricedIdForVarientCode, isServiceCharge }) =>
+      ({ itemNo, serialNo, imeiNo, qty: qty ?? 1, pricedIdForVarientCode, isServiceCharge })),
     repairDetails: {
       originalPosNo: context.originalPosNo,
       originalDeviceSerialNo: context.serialNumber,
@@ -145,7 +145,7 @@ export default function RetailRepairSaleForm({ context, intake, lines, setLines 
       coverageReason: intake.coverageReason,
       serviceOutcome: intake.serviceOutcome,
       issuedItemLineIndexes: lines.map((_, index) => index),
-      partWaivers: lines.flatMap((line, index) => line.waived ? [{ lineIndex: index, reason: line.waiverReason }] : []),
+      partWaivers: lines.flatMap((line, index) => line.waived && !line.isServiceCharge ? [{ lineIndex: index, reason: line.waiverReason }] : []),
       serviceFee: { waived: false, waiverReason: "" },
     },
   };
@@ -159,6 +159,22 @@ export default function RetailRepairSaleForm({ context, intake, lines, setLines 
   const displayedGst = valueFrom(quote, ["totalGstAmount", "totalGSTAmount", "totalGST", "totalGst", "gstTotal", "totalTaxAmount", "totalTaxAmt", "gstAmount", "taxAmount", "tax", "gst"]);
   const displayedNet = quotePayable;
   const quoteLines = findQuoteLines(quote);
+  const quoteLineFor = (line, index) => quoteLines.find((charge) =>
+    charge.itemNo === line.itemNo || charge.itemNumber === line.itemNo) ?? quoteLines[index] ?? {};
+  const quotedItemLines = lines.map((line, index) => {
+    const quoteLine = quoteLineFor(line, index);
+    const { key, priceResolved, pricingRequired, pricingLoading, priceLocatorDTOs,
+      selectedPricingId, waived, waiverReason, isServiceCharge, ...lineValues } = line;
+    return {
+      ...lineValues,
+      ...quoteLine,
+      itemNo: quoteLine.itemNo ?? quoteLine.itemNumber ?? line.itemNo,
+      serialNo: quoteLine.serialNo ?? quoteLine.serialNumber ?? line.serialNo,
+      imeiNo: quoteLine.imeiNo ?? quoteLine.imeiNumber ?? line.imeiNo,
+      qty: quoteLine.quantity ?? quoteLine.qty ?? line.qty ?? 1,
+      isServiceCharge,
+    };
+  });
   useEffect(() => {
     if (previousLines.current === lines) return;
     previousLines.current = lines;
@@ -239,8 +255,10 @@ export default function RetailRepairSaleForm({ context, intake, lines, setLines 
     !intake.coverageDecision && "Select the coverage decision",
     !intake.coverageReason.trim() && "Enter the coverage reason",
     !intake.serviceOutcome && "Select the service outcome",
+    intake.warrantyStatus === "OUT_OF_WARRANTY" && lines.filter((line) => line.isServiceCharge).length !== 1
+      && "Add exactly one Honor service charge item for an out-of-warranty repair",
     !allLinesResolved && "Resolve the price variant for each repair item",
-    lines.some((line) => line.waived && !line.waiverReason?.trim()) && "Enter a reason for each waived item charge",
+    lines.some((line) => !line.isServiceCharge && line.waived && !line.waiverReason?.trim()) && "Enter a reason for each waived item charge",
     !context.originalPosNo || !context.serialNumber ? "Original sale details are missing" : "",
     quoteLoading && "Wait for the current repair quote to finish loading",
     !quote && !quoteLoading && "The repair quote has not loaded; change a repair detail to retry",
@@ -261,6 +279,7 @@ export default function RetailRepairSaleForm({ context, intake, lines, setLines 
       const body = new FormData();
       body.append("details", new Blob([JSON.stringify({
         ...details,
+        itemLinesDtls: quotedItemLines,
         paymentLinesDtls: payments.map(({ paymentType, bankAccountNumber, paymentAmount,
           chequeNumber, chequeDate, cardNumber }) => ({ paymentType, bankAccountNumber,
           paymentAmount, chequeNumber, chequeDate, cardNumber })),
@@ -340,18 +359,16 @@ export default function RetailRepairSaleForm({ context, intake, lines, setLines 
         </TableHead>
         <TableBody>
           {lines.map((line, index) => {
-            const quoteLine = quoteLines.find((charge) =>
-              charge.itemNo === line.itemNo || charge.itemNumber === line.itemNo)
-              ?? quoteLines[index];
+            const quoteLine = quoteLineFor(line, index);
             const originalMop = valueFrom(quoteLine, ["originalMop", "originalMOP"])
               ?? valueFrom(line, ["mop", "mrp", "MOP"]);
-            const serviceCharge = index === 0
-              ? valueFrom(quoteLine, ["serviceCharge", "serviceFee", "standard"]) ?? quoteServiceCharge
+            const serviceCharge = line.isServiceCharge
+              ? valueFrom(quoteLine, ["serviceCharge", "serviceFee", "standard"]) ?? line.serviceCharge ?? quoteServiceCharge
               : null;
-            const revisedMop = index === 0
-              ? valueFrom(quoteLine, ["revisedMop", "mopAfterServiceCharge", "adjustedMop", "revisedMOP", "mop", "mrp"])
-              : originalMop;
-            const gst = valueFrom(quoteLine, ["gst", "gstAmount", "totalGst", "totalGstAmount", "taxAmount", "taxAmt"]);
+            const revisedMop = valueFrom(quoteLine, ["sellingPrice", "revisedMop", "mopAfterServiceCharge", "adjustedMop", "revisedMOP", "mop", "mrp"])
+              ?? valueFrom(line, ["sellingPrice", "mrp"]);
+            const gst = valueFrom(quoteLine, ["serviceChargeGst", "gst", "gstAmount", "totalGst", "totalGstAmount", "taxAmount", "taxAmt"])
+              ?? line.serviceChargeGst;
             return <React.Fragment key={line.key}>
             <TableRow hover>
               <TableCell><Typography variant="body2" fontWeight={600}>{line.description || "—"}</Typography></TableCell>
@@ -362,21 +379,22 @@ export default function RetailRepairSaleForm({ context, intake, lines, setLines 
               <TableCell align="right" sx={{ whiteSpace: "nowrap" }}>{displayMoney(revisedMop)}</TableCell>
               <TableCell align="right" sx={{ whiteSpace: "nowrap" }}>{displayMoney(gst)}</TableCell>
               {canWaive && <TableCell>
+                {!line.isServiceCharge &&
                 <FormControlLabel sx={{ m: 0 }} label="Waive charge" control={<Checkbox size="small" checked={Boolean(line.waived)}
                   disabled={busy || Boolean(pending.current)}
-                  onChange={(event) => setLines(lines.map((row, i) => i === index ? { ...row, waived: event.target.checked } : row))} />} />
+                  onChange={(event) => setLines(lines.map((row, i) => i === index ? { ...row, waived: event.target.checked } : row))} />} />}
               </TableCell>}
               <TableCell align="center">
                 <Tooltip title="Delete item">
                   <span><IconButton aria-label={`Delete ${line.itemNo}`} color="error" size="small"
-                    disabled={busy || Boolean(pending.current)}
+                    disabled={line.isServiceCharge || busy || Boolean(pending.current)}
                     onClick={() => setLines((previous) => previous.filter((_, i) => i !== index))}>
                     <DeleteOutlineIcon fontSize="small" />
                   </IconButton></span>
                 </Tooltip>
               </TableCell>
             </TableRow>
-            {line.waived && <TableRow>
+            {!line.isServiceCharge && line.waived && <TableRow>
               <TableCell colSpan={canWaive ? 9 : 8} sx={{ pt: 0, borderTop: 0 }}>
                 <TextField label="Item waiver reason" size="small" fullWidth value={line.waiverReason ?? ""}
                   disabled={busy || Boolean(pending.current)}
@@ -412,6 +430,7 @@ export default function RetailRepairSaleForm({ context, intake, lines, setLines 
     </Section>
     <Section title="Payment Details" subtitle="Choose a payment method and add payment lines, as in the POS invoice">
       {quote && !(Number(quotePayable) > 0) && <Alert severity="info">The backend quote has no payable amount due; no payment entry is required.</Alert>}
+      {Number(displayedNet) > 0 && <>
         <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", sm: "repeat(2, minmax(0, 1fr))", lg: "repeat(4, minmax(0, 1fr))" }, gap: 1.5 }}>
           <TextField label="Payment Amount" type="number" size="small" value={payment.paymentAmount}
             disabled={paymentInputDisabled} onChange={(event) =>
@@ -466,6 +485,7 @@ export default function RetailRepairSaleForm({ context, intake, lines, setLines 
         {quote && Number(displayedNet) > 0 && <Typography variant="body2" color={paymentMatchesNet ? "success.main" : "text.secondary"}>
           {paymentMatchesNet ? "Payment total matches the net amount." : "Payment total must match the net amount before posting."}
         </Typography>}
+      </>}
     </Section>
     <Box sx={{ display: "flex", justifyContent: "flex-end", pt: 1 }}>
     <Button variant="contained" size="large" onClick={submit}

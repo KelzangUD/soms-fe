@@ -99,7 +99,10 @@ export default function WarrantyRepairIntake() {
         <Divider />
         <CardContent><RetailRepairLookups key={context.originalPosNo + ":" + context.serialNumber + ":" + intake.warrantyStatus}
           context={context} warrantyStatus={intake.warrantyStatus}
-          onAdd={(line) => setLines((previous) => [...previous, { ...line, key: crypto.randomUUID() }])} /></CardContent>
+          onAdd={(line) => setLines((previous) => {
+            if (line.isServiceCharge && previous.some((item) => item.isServiceCharge)) return previous;
+            return [...previous, { ...line, key: crypto.randomUUID() }];
+          })} /></CardContent>
       </Card>
       <RetailRepairSaleForm key={context.originalPosNo + ":" + context.serialNumber} context={context}
         intake={intake} lines={lines} setLines={setLines} />

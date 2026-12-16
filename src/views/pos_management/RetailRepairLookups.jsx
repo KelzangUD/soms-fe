@@ -4,6 +4,7 @@ import Route from "../../routes/Route";
 import { warrantyError } from "../../services/warrantyReplacementService";
 
 const retailSalesType = 1;
+const serviceChargeItemCode = "OM-SVC-0000047";
 const itemAmounts = [
   ["MOP", ["mrp", "mop", "MOP"]],
   ["Gross", ["gross", "grossAmount", "grossTotal", "sellingPrice"]],
@@ -47,6 +48,37 @@ export default function RetailRepairLookups({ context, warrantyStatus, onAdd }) 
       setBusy(false);
     }
     return null;
+  };
+  const requestServiceChargeQuote = async () => {
+    setBusy(true);
+    setError("");
+    try {
+      const response = await Route("POST", "/warranty-repair/service-charge/quote",
+        localStorage.getItem("access_token"), {
+          itemCode: serviceChargeItemCode,
+          originalPosNo: context?.originalPosNo,
+          originalDeviceSerialNo: context?.serialNumber,
+          warrantyStatus,
+        }, null, "application/json", undefined, { redirectOnForbidden: false });
+      if (response?.status === 200) {
+        const serviceLine = response.data;
+        setLine({
+          ...serviceLine,
+          itemNo: serviceLine?.itemNo ?? serviceChargeItemCode,
+          qty: serviceLine?.quantity ?? 1,
+          isServiceCharge: true,
+          priceResolved: true,
+          pricingRequired: false,
+          priceLocatorDTOs: [],
+        });
+        return;
+      }
+      setError(warrantyError(response, "Unable to quote the Honor service charge."));
+    } catch {
+      setError("Unable to quote the Honor service charge.");
+    } finally {
+      setBusy(false);
+    }
   };
 
   const resolveVariant = async (item, searchParams, pricingId) => {
@@ -127,6 +159,10 @@ export default function RetailRepairLookups({ context, warrantyStatus, onAdd }) 
       setError("Select the warranty status before searching repair stock.");
       return;
     }
+    if (itemNumber === serviceChargeItemCode) {
+      await requestServiceChargeQuote();
+      return;
+    }
     await check({ item: itemNumber });
   };
 
@@ -186,7 +222,7 @@ export default function RetailRepairLookups({ context, warrantyStatus, onAdd }) 
         {onAdd && <Button sx={{ alignSelf: { sm: "flex-end" } }} variant="contained" disabled={!canAdd}
           onClick={() => {
             onAdd({ ...line, serialNo: line.serialNo ?? (by === "serialNumber" ? value.trim() : ""),
-              imeiNo: line.imeiNo ?? line.imeiNumber ?? "", qty: 1,
+              imeiNo: line.imeiNo ?? line.imeiNumber ?? "", qty: line.quantity ?? line.qty ?? 1,
               pricedIdForVarientCode: line.pricedIdForVarientCode ?? null });
             setLine(null);
           }}>Add item</Button>}

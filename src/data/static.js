@@ -20,6 +20,26 @@ export const sales_report_all_columns = (isMdUp) => {
         params?.row?.isTitle ? null : params?.row?.sales_type || "---",
     },
     {
+      field: "customer_CID",
+      headerName: "Customer CID No.",
+      flex: isMdUp ? 1.3 : undefined,
+      width: isMdUp ? undefined : 150,
+      valueGetter: (params) =>
+        params?.row?.isTitle || params?.row?.isSubTitle
+          ? null
+          : params?.row?.customer_CID || "—",
+    },
+    {
+      field: "phone_Number",
+      headerName: "Phone Number",
+      flex: isMdUp ? 1.2 : undefined,
+      width: isMdUp ? undefined : 140,
+      valueGetter: (params) =>
+        params?.row?.isTitle || params?.row?.isSubTitle
+          ? null
+          : params?.row?.phone_Number || "—",
+    },
+    {
       field: "item_code",
       headerName: "Item Code",
       flex: isMdUp ? 1.5 : undefined,
@@ -44,29 +64,11 @@ export const sales_report_all_columns = (isMdUp) => {
     },
     {
       field: "gross_amount",
-      headerName: "Net Amount",
+      headerName: "Revenue Amount",
       flex: isMdUp ? 1 : undefined,
       width: isMdUp ? undefined : 140,
       valueGetter: (params) =>
         params?.row?.isTitle ? null : params?.row?.gross_amount || "---",
-    },
-    {
-      field: "discount_Value",
-      headerName: "Discount/Commission",
-      flex: isMdUp ? 1.5 : undefined,
-      width: isMdUp ? undefined : 190,
-      valueGetter: (params) =>
-        params?.row?.isTitle ? null : params?.row?.discount_Value || "---",
-    },
-    {
-      field: "line_Discount_Amount",
-      headerName: "Lots of Sale Dis",
-      flex: isMdUp ? 1.5 : undefined,
-      width: isMdUp ? undefined : 150,
-      valueGetter: (params) =>
-        params?.row?.isTitle
-          ? null
-          : params?.row?.line_Discount_Amount || "---",
     },
     {
       field: "tds_Amount",
@@ -78,7 +80,7 @@ export const sales_report_all_columns = (isMdUp) => {
     },
     {
       field: "tax_Amount",
-      headerName: "GST",
+      headerName: "GST Amount",
       flex: isMdUp ? 1.2 : undefined,
       width: isMdUp ? undefined : 120,
       valueGetter: (params) =>
@@ -86,7 +88,7 @@ export const sales_report_all_columns = (isMdUp) => {
     },
     {
       field: "net_amount",
-      headerName: "Gross Amount",
+      headerName: "Receivable Amount",
       flex: isMdUp ? 1.2 : undefined,
       width: isMdUp ? undefined : 180,
       valueGetter: (params) =>

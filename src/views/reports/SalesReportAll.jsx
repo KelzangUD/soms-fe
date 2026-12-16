@@ -135,6 +135,8 @@ const SalesReportAll = () => {
                   sales_type: item?.sales_type,
                   customer_name: item?.customer_name,
                   customer_number: item?.customer_number,
+                  customer_CID: item?.customer_CID,
+                  phone_Number: item?.phone_Number,
                   customer_account_code: item?.inventory_item_Number,
                   serial_number: item?.serial_number || "—",
                   sales_return_pos_no: item?.sales_return_pos_no || "—",
@@ -229,6 +231,8 @@ const SalesReportAll = () => {
                   sales_type: item?.sales_type,
                   customer_name: item?.customer_name,
                   customer_number: item?.customer_number,
+                  customer_CID: item?.customer_CID,
+                  phone_Number: item?.phone_Number,
                   customer_account_code: item?.inventory_item_Number,
                   serial_number: item?.serial_number || "—",
                   sales_return_pos_no: item?.sales_return_pos_no || "—",
@@ -364,6 +368,8 @@ const SalesReportAll = () => {
                   sales_type: item?.sales_type,
                   customer_name: item?.customer_name,
                   customer_number: item?.customer_number,
+                  customer_CID: item?.customer_CID,
+                  phone_Number: item?.phone_Number,
                   customer_account_code: item?.inventory_item_Number,
                   serial_number: item?.serial_number || "—",
                   sales_return_pos_no: item?.sales_return_pos_no || "—",
@@ -459,6 +465,8 @@ const SalesReportAll = () => {
                   sales_type: item?.sales_type,
                   customer_name: item?.customer_name,
                   customer_number: item?.customer_number,
+                  customer_CID: item?.customer_CID,
+                  phone_Number: item?.phone_Number,
                   customer_account_code: item?.inventory_item_Number,
                   serial_number: item?.serial_number || "—",
                   sales_return_pos_no: item?.sales_return_pos_no || "—",
@@ -554,6 +562,8 @@ const SalesReportAll = () => {
                   sales_type: item?.sales_type,
                   customer_name: item?.customer_name,
                   customer_number: item?.customer_number,
+                  customer_CID: item?.customer_CID,
+                  phone_Number: item?.phone_Number,
                   customer_account_code: item?.inventory_item_Number,
                   serial_number: item?.serial_number || "—",
                   sales_return_pos_no: item?.sales_return_pos_no || "—",
@@ -649,6 +659,8 @@ const SalesReportAll = () => {
                   sales_type: item?.sales_type,
                   customer_name: item?.customer_name,
                   customer_number: item?.customer_number,
+                  customer_CID: item?.customer_CID,
+                  phone_Number: item?.phone_Number,
                   customer_account_code: item?.inventory_item_Number,
                   serial_number: item?.serial_number || "—",
                   sales_return_pos_no: item?.sales_return_pos_no || "—",
@@ -783,6 +795,8 @@ const SalesReportAll = () => {
                   sales_type: item?.sales_type,
                   customer_name: item?.customer_name,
                   customer_number: item?.customer_number,
+                  customer_CID: item?.customer_CID,
+                  phone_Number: item?.phone_Number,
                   customer_account_code: item?.inventory_item_Number,
                   serial_number: item?.serial_number || "—",
                   sales_return_pos_no: item?.sales_return_pos_no || "—",
@@ -2011,7 +2025,7 @@ const SalesReportAll = () => {
     }));
   };
   const exportJsonToPdfHandle = () => {
-    const doc = new jsPDF();
+    const doc = new jsPDF({ orientation: "landscape" });
     autoTable(doc, {
       head: [
         [
@@ -2019,6 +2033,11 @@ const SalesReportAll = () => {
           "Sales Type",
           "Customer Name",
           "Customer Number",
+          "Customer CID No.",
+          "Phone Number",
+          "Revenue Amount",
+          "GST Amount",
+          "Receivable Amount",
           "Sales Order No.",
           "Region",
           "Office",
@@ -2030,6 +2049,11 @@ const SalesReportAll = () => {
         item?.["sales_type"],
         item?.["customer_name"],
         item?.["customer_number"],
+        item?.["customer_CID"],
+        item?.["phone_Number"],
+        item?.["gross_amount"],
+        item?.["tax_Amount"],
+        item?.["net_amount"],
         item?.["sales_order_no"],
         item?.["region_Name"],
         item?.["store_Name"],
@@ -2227,7 +2251,24 @@ const SalesReportAll = () => {
                 >
                   <PrintSection
                     exportExcel={() =>
-                      exportToExcel(printData, "Sales All-Report")
+                      exportToExcel(
+                        printData.map(
+                          ({
+                            additional_Discount,
+                            line_Discount_Amount,
+                            gross_amount,
+                            tax_Amount,
+                            net_amount,
+                            ...item
+                          }) => ({
+                            ...item,
+                            "Revenue Amount": gross_amount,
+                            "GST Amount": tax_Amount,
+                            "Receivable Amount": net_amount,
+                          }),
+                        ),
+                        "Sales All-Report",
+                      )
                     }
                     exportPdf={exportJsonToPdfHandle}
                     handlePrint={reactToPrintFn}
