@@ -164,8 +164,9 @@ export default function RetailRepairSaleForm({ context, intake, lines, setLines,
     charge.itemNo === line.itemNo || charge.itemNumber === line.itemNo) ?? quoteLines[index] ?? {};
   const quotedItemLines = lines.map((line, index) => {
     const quoteLine = quoteLineFor(line, index);
-    const { key, priceResolved, pricingRequired, pricingLoading, priceLocatorDTOs,
-      selectedPricingId, waived, waiverReason, isServiceCharge, ...lineValues } = line;
+    const lineValues = { ...line };
+    ["key", "priceResolved", "pricingRequired", "pricingLoading", "priceLocatorDTOs",
+      "selectedPricingId", "waived", "waiverReason", "isServiceCharge"].forEach((field) => delete lineValues[field]);
     return {
       ...lineValues,
       ...quoteLine,
@@ -173,7 +174,6 @@ export default function RetailRepairSaleForm({ context, intake, lines, setLines,
       serialNo: quoteLine.serialNo ?? quoteLine.serialNumber ?? line.serialNo,
       imeiNo: quoteLine.imeiNo ?? quoteLine.imeiNumber ?? line.imeiNo,
       qty: quoteLine.quantity ?? quoteLine.qty ?? line.qty ?? 1,
-      isServiceCharge,
     };
   });
   useEffect(() => {
@@ -282,6 +282,10 @@ export default function RetailRepairSaleForm({ context, intake, lines, setLines,
       body.append("details", new Blob([JSON.stringify({
         ...details,
         itemLinesDtls: quotedItemLines,
+        // The repair API reads these optimistic-concurrency fields at the
+        // submission root; retain them in repairDetails for compatibility.
+        expectedPayable: quotePayable,
+        quoteVersion,
         paymentLinesDtls: payments.map(({ paymentType, bankAccountNumber, paymentAmount,
           chequeNumber, chequeDate, cardNumber }) => ({ paymentType, bankAccountNumber,
           paymentAmount, chequeNumber, chequeDate, cardNumber })),
@@ -369,8 +373,8 @@ export default function RetailRepairSaleForm({ context, intake, lines, setLines,
               : null;
             const revisedMop = valueFrom(quoteLine, ["sellingPrice", "revisedMop", "mopAfterServiceCharge", "adjustedMop", "revisedMOP", "mop", "mrp"])
               ?? valueFrom(line, ["sellingPrice", "mrp"]);
-            const gst = valueFrom(quoteLine, ["serviceChargeGst", "gst", "gstAmount", "totalGst", "totalGstAmount", "taxAmount", "taxAmt"])
-              ?? line.serviceChargeGst;
+            const gst = valueFrom(quoteLine, ["serviceChargeGst", "gst", "gstAmount", "totalGst", "totalGstAmount", "taxAmount", "taxAmt", "tax_Amount"])
+              ?? valueFrom(line, ["serviceChargeGst", "gst", "gstAmount", "taxAmount", "taxAmt", "tax_Amount"]);
             return <React.Fragment key={line.key}>
             <TableRow hover>
               <TableCell><Typography variant="body2" fontWeight={600}>{line.description || "—"}</Typography></TableCell>
