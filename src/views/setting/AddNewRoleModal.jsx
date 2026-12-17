@@ -105,7 +105,6 @@ const AddNewRoleModal = ({ handleClose, fetchRole, open }) => {
                   setSubmitting(false);
                 }
               } catch (error) {
-                console.log(error);
               }
             }}
           >

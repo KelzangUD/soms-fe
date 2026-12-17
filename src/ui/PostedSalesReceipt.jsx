@@ -147,7 +147,6 @@ const PostedSalesReceipt = ({ receiptData, showRepairPrintActions = false }) => 
   const salesOrderData = JSON.parse(localStorage.getItem("salesOrderData"));
 
   if (salesOrderData && salesOrderData.applicationNo === applicationNo) {
-    console.log("Sales Order Data:", salesOrderData);
   } else {
     console.error("Sales Order Data not found");
   }

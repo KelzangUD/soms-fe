@@ -123,7 +123,6 @@ const AddHierarchyDialog = ({
         setShowNotification(true);
       }
     } catch (error) {
-      console.log(error);
     }
   };
 

@@ -16,7 +16,6 @@ const EditPricing = ({ open, setOpen, details, fetchAllItems }) => {
   const access_token = localStorage.getItem("access_token");
   const [newPrice, setNewPrice] = useState(details?.mrp || "");
   useEffect(() => {
-    console.log("details", details);
   }, [details]);
   const [isLoading, setIsLoading] = useState(false);
   const [showNotification, setShowNotification] = useState(false);

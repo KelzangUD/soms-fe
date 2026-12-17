@@ -119,7 +119,6 @@ const EditHierarchyDialog = ({
         setShowNofication(true);
       }
     } catch (error) {
-      console.log(error);
     }
   };
 
