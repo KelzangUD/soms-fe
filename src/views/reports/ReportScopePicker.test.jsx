@@ -21,6 +21,9 @@ test("defaults to office and selects a region by ID", async () => {
   fireEvent.mouseDown(screen.getAllByRole("combobox")[1]);
   fireEvent.click(await screen.findByRole("option", { name: "Paro" }));
   expect(screen.getByTestId("region")).toHaveTextContent("4");
+  fireEvent.mouseDown(screen.getAllByRole("combobox")[1]);
+  fireEvent.click(screen.getByRole("option", { name: "ALL" }));
+  expect(screen.getByTestId("region")).toHaveTextContent(/^ALL$/);
   fireEvent.mouseDown(screen.getByLabelText("Report scope"));
   fireEvent.click(screen.getByRole("option", { name: "Office" }));
   expect(screen.getByTestId("region")).toBeEmptyDOMElement();

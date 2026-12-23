@@ -1,5 +1,8 @@
-import { IconButton } from "@mui/material";
+import { Chip, IconButton, Tooltip } from "@mui/material";
 import BookingStockStatus from "../ui/BookingStockStatus";
+import UndoIcon from "@mui/icons-material/Undo";
+import CopyIcon from "@mui/icons-material/ContentCopy";
+import DeleteIcon from "@mui/icons-material/Delete";
 import EditIcon from "@mui/icons-material/Edit";
 
 // ==================== Sales Report-All Headers =================================
@@ -247,7 +250,7 @@ export const on_hand_report_columns = (isMdUp) => {
 };
 
 // ===================== All Item Report Headers ===============================
-export const all_item_columns = (isMdUp, editHandle) => {
+export const all_item_columns = (isMdUp, onAction) => {
   return [
     {
       field: "sl",
@@ -275,7 +278,8 @@ export const all_item_columns = (isMdUp, editHandle) => {
     },
     {
       field: "mrp",
-      headerName: "MRP",
+      headerName: "MOP",
+      type: "number",
       flex: isMdUp ? 2 : undefined,
       width: isMdUp ? undefined : 160,
     },
@@ -286,24 +290,47 @@ export const all_item_columns = (isMdUp, editHandle) => {
       width: isMdUp ? undefined : 260,
     },
     {
-      field: "action",
-      headerName: "Action",
-      flex: isMdUp ? 0.9 : undefined,
-      width: isMdUp ? undefined : 120,
-      renderCell: (params) => (
-        <>
-          <IconButton
-            aria-label="print"
-            size="small"
-            color="primary"
-            onClick={() => editHandle(params)}
-          >
-            <EditIcon fontSize="inherit" />
-          </IconButton>
-        </>
+      field: "variant_code",
+      headerName: "Variant Code",
+      width: 145,
+    },
+    {
+      field: "status",
+      headerName: "Status",
+      width: 115,
+      renderCell: ({ value }) => (
+        <Chip size="small" label={value} color={value === "Active" ? "success" : "error"} />
       ),
     },
-  ];
+    {
+      field: "action",
+      headerName: "Actions",
+      width: 155,
+      renderCell: ({ row }) => [
+        ["Edit", EditIcon],
+        ["Copy", CopyIcon],
+        row.status === "In_Active" ? ["Activate", UndoIcon] : ["Delete", DeleteIcon],
+      ].map(([label, Icon]) => (
+        <Tooltip key={label} title={label} describeChild>
+          <span>
+            <IconButton
+              aria-label={label}
+              size="small"
+              color={label === "Delete" ? "error" : label === "Activate" ? "success" : "primary"}
+              disabled={row.status === "In_Active" && (label === "Edit" || label === "Copy")}
+              onClick={() => onAction(label, row)}
+            >
+              <Icon fontSize="inherit" />
+            </IconButton>
+          </span>
+        </Tooltip>
+      )),
+    },
+  ].map((column) => ({
+    ...column,
+    minWidth: column.width || (column.field === "description" ? 180 : 75),
+    sortable: !["sl", "action"].includes(column.field),
+  }));
 };
 
 // ===================== SAP Transfer Headers ===============================

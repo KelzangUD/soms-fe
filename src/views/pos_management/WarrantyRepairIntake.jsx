@@ -133,7 +133,8 @@ export default function WarrantyRepairIntake() {
           </TextField>
           <TextField required select label="Service outcome" name="serviceOutcome" value={intake.serviceOutcome}
             onChange={updateField} size="small" fullWidth>
-            <MenuItem value="REPAIRED">Repaired</MenuItem><MenuItem value="HANDSET_REPLACED">Handset replaced</MenuItem>
+            <MenuItem value="REPAIRED">Repaired</MenuItem>
+            <MenuItem value="PARTS_REPLACED">Parts replaced</MenuItem>
           </TextField>
           <TextField required label="Coverage reason" name="coverageReason" value={intake.coverageReason}
             onChange={updateField} size="small" fullWidth />
