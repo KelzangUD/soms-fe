@@ -35,6 +35,42 @@ const defaultFilters = (user) => ({
   reportType: 0, roleId: user?.roleId, saleType: 1, revenueHead: "ALL",
 });
 
+const excelAmount = (value) => {
+  if (value == null || String(value).trim() === "") return "";
+  const amount = Number(value);
+  return Number.isFinite(amount) ? amount : "";
+};
+
+// Give every row the full schema, including the section title that starts the sheet.
+const toSalesExcelRow = (row) => ({
+  "Sl. No": row.sl ?? "",
+  "Posting Date": row.posting_Date ?? "",
+  "Sales Type": row.sales_type ?? "",
+  "Sales Order No.": row.salesOrderNo ?? "",
+  "Return POS No.": row.sales_return_pos_no ?? "",
+  "Return Date": row.sales_return_date ?? "",
+  "Return Remarks": row.return_remarks ?? "",
+  "Region": row.region_Name ?? "",
+  "Store Name": row.store_Name ?? "",
+  "Customer Account Code": row.customer_account_code ?? "",
+  "Item Code": row.isTitle ? "" : row.item_code ?? "",
+  "Revenue Head": row.revenue_head ?? "",
+  "Description": (row.isTitle ? row.item_code : row.item_description) ?? "",
+  "Serial No.": row.serial_number ?? "",
+  "Revenue Amount": excelAmount(row.gross_amount),
+  "Discount Value": excelAmount(row.discount_Value),
+  "TDS": excelAmount(row.tds_Amount),
+  "GST Amount": excelAmount(row.tax_Amount),
+  "Receivable Amount": excelAmount(row.net_amount),
+  "Payment Mode": row.paymentMode ?? "",
+  "Created By": row.createdBy ?? "",
+  "Customer Name": row.customer_name ?? "",
+  "Customer Number": row.customer_number ?? "",
+  "Customer CID No.": row.customer_CID ?? "",
+  "Phone Number": row.phone_Number ?? "",
+  "Remarks": row.remarks ?? row.status ?? "",
+});
+
 const SalesReportAll = () => {
   const { isMdUp, fetchLocatorName, locatorsNameList } = useCommon();
   const access_token = localStorage.getItem("access_token");
@@ -2075,6 +2111,10 @@ const SalesReportAll = () => {
     ? [{ field: "store_Name", headerName: "Office", width: 200, valueGetter: (params) => params.row?.isTitle || params.row?.isSubTitle ? "" : params.row?.store_Name || "—" }, ...sales_report_all_columns(isMdUp)]
     : sales_report_all_columns(isMdUp);
 
+  const exportSalesExcel = () => {
+    exportToExcel(salesAllReport.map(toSalesExcelRow), "Sales All-Report");
+  };
+
   return (
     <>
       <Box sx={{ flexGrow: 1 }}>
@@ -2250,26 +2290,7 @@ const SalesReportAll = () => {
                   sx={{ display: "flex", justifyContent: "flex-end" }}
                 >
                   <PrintSection
-                    exportExcel={() =>
-                      exportToExcel(
-                        printData.map(
-                          ({
-                            additional_Discount,
-                            line_Discount_Amount,
-                            gross_amount,
-                            tax_Amount,
-                            net_amount,
-                            ...item
-                          }) => ({
-                            ...item,
-                            "Revenue Amount": gross_amount,
-                            "GST Amount": tax_Amount,
-                            "Receivable Amount": net_amount,
-                          }),
-                        ),
-                        "Sales All-Report",
-                      )
-                    }
+                    exportExcel={exportSalesExcel}
                     exportPdf={exportJsonToPdfHandle}
                     handlePrint={reactToPrintFn}
                   />

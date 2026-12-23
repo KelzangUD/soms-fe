@@ -300,7 +300,6 @@ const AddApprovalRuleDialog = ({
                   }
                 }
               } catch (error) {
-                console.log(error);
               }
             }}
           >

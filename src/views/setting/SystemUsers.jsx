@@ -42,6 +42,12 @@ const SystemUsers = () => {
       width: isMdUp ? undefined : 80,
     },
     {
+      field: "user_code",
+      headerName: "User Code",
+      flex: isMdUp ? 1 : undefined,
+      width: isMdUp ? undefined : 120,
+    },
+    {
       field: "full_name",
       headerName: "Name",
       flex: isMdUp ? 1.5 : undefined,

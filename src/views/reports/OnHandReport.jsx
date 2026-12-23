@@ -35,26 +35,115 @@ const OnHandReport = () => {
   const userDetails = JSON.parse(localStorage.getItem("userDetails"));
   const contentRef = useRef(null);
   const reactToPrintFn = useReactToPrint({ contentRef });
-  const [printData, setPrintData] = useState([]);
   const [details, setDetails] = useState(() => defaultFilters(userDetails));
   const [revenueHeads, setRevenueHeads] = useState([]);
   const [onHandReports, setOnHandReports] = useState([]);
+  const [paginationModel, setPaginationModel] = useState({ page: 0, pageSize: 20 });
+  const pendingPage = useRef(null);
+  const pendingExport = useRef(null);
+  const mounted = useRef(false);
+  const quickSearchInput = useRef(null);
+  const [gridKey, setGridKey] = useState(0);
+  const [filterModel, setFilterModel] = useState({ items: [], quickFilterValues: [] });
+  const search = (filterModel.quickFilterValues || []).join(" ").trim();
+  const [rowCount, setRowCount] = useState(0);
+  const [activeFilters, setActiveFilters] = useState(() => defaultFilters(userDetails));
+  const [activeScope, setActiveScope] = useState({ isRegional: false, regionId: "" });
   const [isLoading, setIsLoading] = useState(false);
+  const [isExporting, setIsExporting] = useState(false);
   const [showNotification, setShowNotification] = useState(false);
   const [notificationMessage, setNotificationMessage] = useState("");
   const [severity, setSeverity] = useState("info");
   const scope = useReportScope();
-  const fetchOnHandReports = async (filters = details, selectedScope = scope) => {
+  const buildFilterQuery = (filters, selectedScope, term) => {
+    const query = new URLSearchParams(filters);
+    query.delete("itemLabel");
+    if (selectedScope.isRegional) {
+      query.delete("storeName");
+      query.set("regionId", selectedScope.regionId);
+      query.set("locator_id", (filters.locator_id || "").trim() || "ALL");
+    }
+    if (term) query.set("search", term);
+    return query;
+  };
+  const mapExportRows = (rows) =>
+    rows.map((item, index) => ({
+      sl: index + 1,
+      Item: item?.item,
+      "Item Description": item?.item_description,
+      UOM: item?.uom,
+      "Transaction Quantity": parseInt(item?.transaction_quantity),
+      "Serial Controlled": item?.serial_controlled,
+      "Imei Number": item?.imei_number,
+      "Serial Number": item?.serial_number,
+      "Sub-inventory ID": item?.sub_inventory_id,
+      "Locator ID": item?.locator_id,
+      "Store Name": item?.store_name,
+      Region: item?.region_name ?? "",
+      "Booking Status": item?.booking_status || "—",
+    }));
+  const fetchOnHandReports = async (
+    filters = details,
+    selectedScope = scope,
+    page = 0,
+    size = paginationModel.pageSize,
+    term = search
+  ) => {
     if (selectedScope.isRegional ? !selectedScope.regionId : !filters.storeName) return;
+    const query = buildFilterQuery(filters, selectedScope, term);
+    const filterKey = query.toString();
+    query.set("page", page);
+    query.set("size", size);
+    const path = `/OnHand/Fetch_OnHand_Items?${query}`;
+    if (pendingPage.current?.path === path) return;
+    const request = { path };
+    pendingPage.current = request;
+    if (pendingExport.current?.filterKey !== filterKey) {
+      pendingExport.current = null;
+      setIsExporting(false);
+    }
+    setActiveFilters(filters);
+    setActiveScope({ isRegional: Boolean(selectedScope.isRegional), regionId: selectedScope.regionId || "" });
     setIsLoading(true);
     try {
-      const query = new URLSearchParams(filters);
-      query.delete("itemLabel");
-      if (selectedScope.isRegional) {
-        query.delete("storeName");
-        query.set("regionId", selectedScope.regionId);
-        query.set("locator_id", (filters.locator_id || "").trim() || "ALL");
+      const res = await Route("GET", path, access_token, null, null);
+      if (!mounted.current || pendingPage.current !== request) return;
+      if (res?.status !== 200) throw res;
+      const rows = Array.isArray(res.data) ? res.data : res.data.content;
+      // Spring can serialize the page metadata either nested or at the top level.
+      const pageMeta = res.data.page ?? res.data;
+      if (!rows.length && pageMeta.totalPages > 0 && page >= pageMeta.totalPages) {
+        return fetchOnHandReports(filters, selectedScope, pageMeta.totalPages - 1, pageMeta.size ?? size, term);
       }
+      setOnHandReports(rows);
+      setRowCount(pageMeta.totalElements ?? rows.length);
+      setPaginationModel({
+        page: pageMeta.number ?? page,
+        pageSize: pageMeta.size ?? size,
+      });
+    } catch (err) {
+      if (!mounted.current || pendingPage.current !== request) return;
+      setOnHandReports([]);
+      setRowCount(0);
+      setPaginationModel({ page: 0, pageSize: size });
+      setNotificationMessage("Error Fetching Report");
+      setSeverity("error");
+      setShowNotification(true);
+    } finally {
+      if (mounted.current && pendingPage.current === request) {
+        pendingPage.current = null;
+        setIsLoading(false);
+      }
+    }
+  };
+  const fetchAllOnHandForExport = async () => {
+    if (activeScope.isRegional ? !activeScope.regionId : !activeFilters.storeName) return null;
+    if (pendingExport.current) return null;
+    const query = buildFilterQuery(activeFilters, activeScope, search);
+    const request = { filterKey: query.toString() };
+    pendingExport.current = request;
+    setIsExporting(true);
+    try {
       const res = await Route(
         "GET",
         `/OnHand/Fetch_OnHand_Items?${query}`,
@@ -62,42 +151,42 @@ const OnHandReport = () => {
         null,
         null
       );
-      if (res?.status === 200) {
-        setOnHandReports(res?.data);
-      }
-      setPrintData(
-        res?.data?.map((item, index) => ({
-          sl: index + 1,
-          Item: item?.item,
-          "Item Description": item?.item_description,
-          UOM: item?.uom,
-          "Transaction Quantity": parseInt(item?.transaction_quantity),
-          "Serial Controlled": item?.serial_controlled,
-          "Imei Number": item?.imei_number,
-          "Serial Number": item?.serial_number,
-          "Sub-inventory ID": item?.sub_inventory_id,
-          "Locator ID": item?.locator_id,
-          "Store Name": item?.store_name,
-          "Booking Status": item?.booking_status || "—",
-        }))
-      );
+      if (!mounted.current || pendingExport.current !== request) return null;
+      if (res?.status !== 200 || !Array.isArray(res.data)) throw res;
+      return mapExportRows(res.data);
     } catch (err) {
+      if (!mounted.current || pendingExport.current !== request) return null;
       setNotificationMessage("Error Fetching Report");
       setSeverity("error");
       setShowNotification(true);
+      return null;
     } finally {
-      setIsLoading(false);
+      if (mounted.current && pendingExport.current === request) {
+        pendingExport.current = null;
+        setIsExporting(false);
+      }
     }
+  };
+  const clearQuickSearch = () => {
+    // Discard the toolbar's local input even during its 500 ms debounce.
+    setGridKey(key => key + 1);
+    setFilterModel({ items: [], quickFilterValues: [] });
+    pendingExport.current = null;
+    setIsExporting(false);
   };
   const resetFilters = () => {
     const defaults = defaultFilters(userDetails);
     scope.setMode("office");
     scope.setRegionId("");
     setDetails(defaults);
-    fetchOnHandReports(defaults, { isRegional: false });
+    clearQuickSearch();
+    setPaginationModel({ page: 0, pageSize: 20 });
+    fetchOnHandReports(defaults, { isRegional: false, regionId: "" }, 0, 20, "");
   };
   useEffect(() => {
+    mounted.current = true;
     fetchOnHandReports();
+    return () => { mounted.current = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   useEffect(() => {
@@ -116,7 +205,7 @@ const OnHandReport = () => {
     return () => { active = false; };
   }, [access_token]);
   useEffect(() => {
-    const refresh = () => fetchOnHandReports();
+    const refresh = () => fetchOnHandReports(activeFilters, activeScope, paginationModel.page, paginationModel.pageSize);
     window.addEventListener("soms:booking-created", refresh);
     return () => window.removeEventListener("soms:booking-created", refresh);
   });
@@ -134,14 +223,14 @@ const OnHandReport = () => {
   const itemHandle = (e, value) => {
     setDetails((prev) => ({
       ...prev,
-      item: value?.id,
-      itemLabel: value?.label,
+      item: value?.id ?? "ALL",
+      itemLabel: value?.label ?? "All",
     }));
   };
   const locatorHandle = (e, value) => {
     setDetails((prev) => ({
       ...prev,
-      locator_id: value?.id,
+      locator_id: value?.id ?? "ALL",
     }));
   };
   const serialNoHandle = (e) => {
@@ -156,7 +245,9 @@ const OnHandReport = () => {
       imei_no: e?.target?.value,
     }));
   };
-  const exportJsonToPdfHandle = () => {
+  const exportJsonToPdfHandle = async () => {
+    const rows = await fetchAllOnHandForExport();
+    if (!rows) return;
     const doc = new jsPDF();
     autoTable(doc, {
       head: [
@@ -175,7 +266,7 @@ const OnHandReport = () => {
           "Booking Status",
         ],
       ],
-      body: printData?.map((item) => [
+      body: rows?.map((item) => [
         item?.sl,
         item?.["Item"],
         item?.["Item Description"],
@@ -235,8 +326,13 @@ const OnHandReport = () => {
                       disabled={isLoading}
                       onChange={() => {
                         setDetails((prev) => ({ ...prev, storeName: "", locator_id: "ALL" }));
+                        clearQuickSearch();
+                        pendingPage.current = null;
+                        setActiveFilters((prev) => ({ ...prev, storeName: "" }));
+                        setActiveScope({ isRegional: false, regionId: "" });
                         setOnHandReports([]);
-                        setPrintData([]);
+                        setRowCount(0);
+                        setPaginationModel((prev) => ({ ...prev, page: 0 }));
                       }}
                     >
                     <Autocomplete
@@ -360,7 +456,7 @@ const OnHandReport = () => {
                     />
                   </Grid>
                   <Grid item xs={12} sm={6} md={3} sx={{ display: "flex", gap: 1 }}>
-                    <Button variant="contained" onClick={() => fetchOnHandReports()}
+                    <Button variant="contained" onClick={() => fetchOnHandReports(details, scope, 0, paginationModel.pageSize)}
                       disabled={isLoading || (scope.isRegional ? !scope.regionId : !details.storeName)}>
                       Search
                     </Button>
@@ -372,20 +468,51 @@ const OnHandReport = () => {
                   sx={{ display: "flex", justifyContent: "flex-end" }}
                 >
                   <PrintSection
-                    exportExcel={() =>
-                      exportToExcel(printData, "OnHand_Report")
-                    }
+                    isExporting={isExporting}
+                    exportExcel={async () => {
+                      const rows = await fetchAllOnHandForExport();
+                      if (!rows) return;
+                      exportToExcel(
+                        rows.map(({ "Serial Controlled": controlled, "Imei Number": imei, ...row }) => row),
+                        "OnHand_Report"
+                      );
+                    }}
                     exportPdf={exportJsonToPdfHandle}
                     handlePrint={reactToPrintFn}
                   />
                 </Grid>
                 <Grid item xs={12} ref={contentRef}>
                   <CustomDataTable
+                    key={gridKey}
                     rows={onHandReports?.map((item, index) => ({
-                      sl: index + 1,
+                      sl: paginationModel.page * paginationModel.pageSize + index + 1,
                       ...item,
                     }))}
                     cols={columns}
+                    pageSize={paginationModel.pageSize}
+                    serverOptions={{
+                      paginationMode: "server",
+                      filterMode: "server",
+                      slotProps: { baseTextField: { inputRef: quickSearchInput } },
+                      filterModel,
+                      onFilterModelChange: (model) => {
+                        const term = (model.quickFilterValues || []).join(" ").trim();
+                        // MUI 6 can deliver a queued value after Clear or Reset.
+                        const input = quickSearchInput.current;
+                        if (term && input && input.value.trim().replace(/ +/g, " ") !== term) return;
+                        setFilterModel(model);
+                        if (term !== search) {
+                          setPaginationModel((prev) => ({ ...prev, page: 0 }));
+                          fetchOnHandReports(activeFilters, activeScope, 0, paginationModel.pageSize, term);
+                        }
+                      },
+                      rowCount,
+                      paginationModel,
+                      onPaginationModelChange: ({ page, pageSize }) => {
+                        const nextPage = pageSize === paginationModel.pageSize ? page : 0;
+                        fetchOnHandReports(activeFilters, activeScope, nextPage, pageSize);
+                      },
+                    }}
                   />
                 </Grid>
               </Grid>

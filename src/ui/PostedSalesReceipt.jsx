@@ -147,7 +147,6 @@ const PostedSalesReceipt = ({ receiptData, showRepairPrintActions = false }) => 
   const salesOrderData = JSON.parse(localStorage.getItem("salesOrderData"));
 
   if (salesOrderData && salesOrderData.applicationNo === applicationNo) {
-    console.log("Sales Order Data:", salesOrderData);
   } else {
     console.error("Sales Order Data not found");
   }
@@ -176,11 +175,7 @@ const PostedSalesReceipt = ({ receiptData, showRepairPrintActions = false }) => 
           <p>Billing: {salesOrderData?.billing}</p>
           <p>
             Phone:{" "}
-            {salesOrderData?.phone === "" ||
-            salesOrderData?.phone == null ||
-            salesOrderData?.phone === undefined
-              ? "77889977"
-              : salesOrderData?.phone}
+            {salesOrderData?.mobileNo || "—"}
           </p>
         </div>
         <hr style={{ border: "1px dashed #000" }} />

@@ -59,7 +59,6 @@ export const CommonProvider = ({ children }) => {
   //Added by Tula Ram 
   const fetchEmiType = async () => {
     const res = await Route("GET", "/Common/getEMIType", null, null, null);
-    console.log(res);
     if (res?.status === 200) {
       setEmiType(res?.data);
     }
@@ -309,7 +308,6 @@ export const CommonProvider = ({ children }) => {
       null
     );
     if (res?.status === 200) {
-      console.log(res);
       setValuePlusPlan(res?.data);
     }
   };

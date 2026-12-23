@@ -59,6 +59,7 @@ export default function ReportScopePicker({ scope, token, disabled, onChange, ch
             onChange();
           }}
         >
+          <MenuItem value="ALL">ALL</MenuItem>
           {regions.map((region) => (
             <MenuItem key={region.region_id} value={region.region_id}>
               {region.region_name}

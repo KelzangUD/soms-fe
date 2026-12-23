@@ -84,7 +84,7 @@ const CustomersEMIReport = () => {
       width: 110,
     },
     {
-      field: "grossTotalAmount",
+      field: "mrp",
       headerName: "MRP",
       width: 90,
     },
@@ -142,17 +142,17 @@ const CustomersEMIReport = () => {
         null
       );
       if (res?.status === 200) {
-        setCustomersEMIReport(
-          res?.data?.map((item, index) => ({
-            id: index,
-            sl: index + 1,
-            mrp: Number(item?.grossTotalAmount),
-            ...item,
-          }))
-        );
+        const rows = res.data.map((item, index) => ({
+          ...item,
+          id: index,
+          sl: index + 1,
+          // Only installment rows have a payment period in getCustomersEMIReport.
+          mrp: item.payToDate ? "-" : item.grossTotalAmount,
+        }));
+        setCustomersEMIReport(rows);
         setPrintData(
-          res?.data?.map((item, index) => ({
-            sl: index + 1,
+          rows.map((item) => ({
+            sl: item.sl,
             "Pos No": item?.posNo,
             "Customer Name (CID)": item?.customerName,
             Organization: item?.organizationName,
@@ -163,7 +163,7 @@ const CustomersEMIReport = () => {
             "EMI Status": item?.emiStatus,
             "EMI Start Date": item?.emiFromDate,
             "EMI End Date": item?.emiToDate,
-            MRP: item?.grossTotalAmount,
+            MRP: item.mrp,
             "Tax Amount": item?.taxAmount,
             // "Installment/Upfront Amount": item?.installmentAmount,
             "Installment/Upfront Amount Paid": item?.installmentAmountPaid,

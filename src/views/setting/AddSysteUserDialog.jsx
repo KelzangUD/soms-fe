@@ -243,7 +243,6 @@ const AddSystemUserDialog = ({ open, setOpen, fetchSystemUser }) => {
                   setSubmitting(false);
                 }
               } catch (error) {
-                console.log(error);
               }
             }}
           >
