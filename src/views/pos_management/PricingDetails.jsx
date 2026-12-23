@@ -9,6 +9,18 @@ import Route from "../../routes/Route";
 import { useCommon } from "../../contexts/CommonContext";
 import { LoaderDialog, Notification } from "../../ui/index";
 import EditPricing from "./EditPricing";
+import { getPricingPermissions } from "../../util/PermissionUtil";
+
+const actionPermissions = {
+  "Add New": "Create",
+  Copy: "Create",
+  Edit: "Update",
+  Activate: "Update",
+  Delete: "Delete",
+};
+
+const canPerform = (action, permissions = getPricingPermissions()) =>
+  permissions.includes(actionPermissions[action]);
 
 const statusLabel = (status) => status?.trim() || "Active";
 
@@ -95,13 +107,21 @@ const PricingDetails = () => {
   };
 
   const onAction = useCallback((action, row) => {
-    setDialog({ action, row });
+    if (canPerform(action)) setDialog({ action, row });
   }, []);
 
-  const columns = useMemo(() => all_item_columns(isMdUp, onAction), [isMdUp, onAction]);
+  const columns = useMemo(() => {
+    const permissions = getPricingPermissions();
+    return all_item_columns(isMdUp, onAction, action => canPerform(action, permissions));
+  }, [isMdUp, onAction]);
   const close = () => { if (!isLoading) setDialog(null); };
   const save = async (values) => {
     const { action, row } = dialog;
+    if (!canPerform(action)) {
+      setDialog(null);
+      setNotice({ message: "You no longer have permission for this action.", severity: "error" });
+      return;
+    }
     const creating = action === "Add New" || action === "Copy";
     setIsLoading(true);
     try {
@@ -115,7 +135,7 @@ const PricingDetails = () => {
         await request("PUT", `/Pricing/Update_Pricing?${query}`);
       } else if (action === "Activate") {
         await request("PUT", `/Pricing/${row.pricing_id}/activate`);
-      } else {
+      } else if (action === "Delete") {
         await request("DELETE", `/Pricing/${row.pricing_id}`);
       }
       setDialog(null);
@@ -156,7 +176,9 @@ const PricingDetails = () => {
                 </TextField>
               </Grid>
               <Grid item xs={12} sm={4} textAlign="right">
-                <Button variant="contained" onClick={() => onAction("Add New", {})}>Add New</Button>
+                {canPerform("Add New") && (
+                  <Button variant="contained" onClick={() => onAction("Add New", {})}>Add New</Button>
+                )}
               </Grid>
               <Grid item xs={12}>
                 <CustomDataTable rows={result.rows} cols={columns} serverOptions={serverOptions} />

@@ -142,7 +142,6 @@ export default function RetailRepairSaleForm({ context, intake, lines, setLines,
       qclReferenceNo: intake.qclReferenceNo,
       reportedIssue: intake.reportedIssue,
       warrantyStatus: intake.warrantyStatus,
-      coverageDecision: intake.coverageDecision,
       coverageReason: intake.coverageReason,
       serviceOutcome: intake.serviceOutcome,
       issuedItemLineIndexes: lines.map((_, index) => index),
@@ -217,7 +216,7 @@ export default function RetailRepairSaleForm({ context, intake, lines, setLines,
     && (!line.pricingRequired || line.pricedIdForVarientCode != null));
   const readyToQuote = Boolean(context.originalPosNo && context.serialNumber && customerNumber
     && intake.customerName.trim() && intake.mobileNo.trim() && intake.reportedIssue.trim()
-    && intake.warrantyStatus && intake.coverageDecision && intake.coverageReason.trim()
+    && intake.warrantyStatus && intake.coverageReason.trim()
     && intake.serviceOutcome && lines.length > 0 && allLinesResolved);
   const fetchQuote = useCallback(async (payload, key) => {
     const requestId = ++quoteRequestId.current;
@@ -265,7 +264,6 @@ export default function RetailRepairSaleForm({ context, intake, lines, setLines,
     !intake.mobileNo.trim() && "Enter the customer mobile number",
     !intake.reportedIssue.trim() && "Enter the reported issue",
     !intake.warrantyStatus && "Select the warranty status",
-    !intake.coverageDecision && "Select the coverage decision",
     !intake.coverageReason.trim() && "Enter the coverage reason",
     !intake.serviceOutcome && "Select the service outcome",
     serviceQuoteError && "Honor service-charge quote must be loaded before posting",

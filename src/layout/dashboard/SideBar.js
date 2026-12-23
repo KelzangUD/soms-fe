@@ -4,6 +4,7 @@ import SettingsIcon from "@mui/icons-material/Settings";
 import ManageAccountsIcon from "@mui/icons-material/ManageAccounts";
 import PeopleIcon from "@mui/icons-material/People";
 import PointOfSaleIcon from "@mui/icons-material/PointOfSale";
+import PriceChangeIcon from "@mui/icons-material/PriceChange";
 import CollectionsIcon from "@mui/icons-material/Collections";
 import AssessmentIcon from "@mui/icons-material/Assessment";
 import DescriptionIcon from "@mui/icons-material/Description";
@@ -120,10 +121,13 @@ export const MenuItems = [
         page: "EMI Organization",
         route: "pos-management/emi-organization",
       },
-      {
-        page: "Pricing Details",
-        route: "pos-management/pricing-details",
-      },
+    ],
+  },
+  {
+    module: "Price Setting",
+    icon: <PriceChangeIcon fontSize="small" sx={{ color: "#eee" }} />,
+    nestedItems: [
+      { page: "Pricing Details", route: "pos-management/pricing-details" },
     ],
   },
   {

@@ -1,12 +1,13 @@
 import React, { useEffect, useRef, useState } from "react";
 import {
-  Alert, Autocomplete, Box, Button, Card, Chip, Grid, IconButton,
+  Alert, Autocomplete, Box, Button, Card, Chip, Dialog, DialogActions, DialogContent, DialogTitle, Grid, IconButton,
   Table, TableBody, TableCell, TableHead, TableRow, TextField, Typography,
 } from "@mui/material";
 import DeleteIcon from "@mui/icons-material/Delete";
 import FileDownloadIcon from "@mui/icons-material/FileDownload";
 import PictureAsPdfIcon from "@mui/icons-material/PictureAsPdf";
 import Route from "../../routes/Route";
+import { Transition } from "../../component/common/index";
 import { LoaderDialog, Notification, Title } from "../../ui";
 import BookingStockStatus from "../../ui/BookingStockStatus";
 import { bookingAccess } from "../../util/bookingAccess";
@@ -24,6 +25,8 @@ const stored = (key, fallback) => {
   }
 };
 const stockStatus = (row) => value(row, "booking_status", "bookingStatus");
+const canCancelBooking = (status, serialNumber) =>
+  ["ACTIVE", "BOOKED"].includes(String(status || "").trim().toUpperCase()) && Boolean(String(serialNumber || "").trim());
 const sameLocation = (left, right) => String(left || "").trim().toUpperCase() === String(right || "").trim().toUpperCase();
 const initialForm = (user) => ({
   customerName: "", customerMobileNo: "", customerCid: "",
@@ -51,6 +54,8 @@ const Booking = () => {
   const [historyDates, setHistoryDates] = useState(() => ({ fromDate: dateFormatterTwo(new Date()), toDate: dateFormatterTwo(new Date()) }));
   const [history, setHistory] = useState([]);
   const [historyLoading, setHistoryLoading] = useState(false);
+  const [cancelTarget, setCancelTarget] = useState(null);
+  const [cancelReason, setCancelReason] = useState("");
 
   const showError = (response, fallback) => setNotice({ severity: "error", message: response?.response?.data?.detail || response?.response?.data?.message || response?.response?.data?.error || fallback });
   const update = (key) => (event) => setForm((current) => ({ ...current, [key]: event.target.value }));
@@ -166,6 +171,81 @@ const Booking = () => {
     setCreating(true);
   };
 
+  const openCancelDialog = (serialNumber, bookingNumber = "") => {
+    setCancelReason("");
+    setCancelTarget({ serialNumber: String(serialNumber).trim(), bookingNo: bookingNumber });
+  };
+
+  const closeCancelDialog = () => {
+    if (busy.current) return;
+    setCancelTarget(null);
+    setCancelReason("");
+  };
+
+  const confirmCancelBooking = async () => {
+    if (!cancelTarget || busy.current) return;
+    busy.current = true;
+    setLoading(true);
+    try {
+      const response = await Route(
+        "POST",
+        "/Booking/cancel",
+        token,
+        {
+          serialNumber: cancelTarget.serialNumber,
+          cancellationReason: cancelReason.trim(),
+        },
+        null,
+        "application/json",
+        undefined,
+        { redirectOnForbidden: false }
+      );
+      if (response?.status >= 200 && response.status < 300) {
+        const cancelledSerial = cancelTarget.serialNumber;
+        setCancelTarget(null);
+        setCancelReason("");
+        setNotice({ severity: "success", message: `Booking cancelled for serial ${cancelledSerial}.` });
+        window.dispatchEvent(new CustomEvent("soms:booking-created"));
+        if (canView) fetchHistory();
+        if (booking?.bookingNo) {
+          const refreshed = await Route(
+            "GET",
+            `/Booking?bookingNo=${encodeURIComponent(booking.bookingNo)}`,
+            token,
+            null,
+            null,
+            "application/json",
+            undefined,
+            { redirectOnForbidden: false }
+          );
+          if (refreshed?.status === 200) setBooking(refreshed.data);
+        }
+        if (selectedStock && String(value(selectedStock, "serial_number", "serialNumber")).trim() === cancelledSerial) {
+          const onHand = await Route(
+            "GET",
+            `/OnHand/Fetch_OnHand_Items?storeName=${encodeURIComponent(form.storeName)}&item=ALL&locator_id=${encodeURIComponent(form.locatorId || "ALL")}&serialNo=${encodeURIComponent(cancelledSerial)}&imei_no=ALL`,
+            token,
+            null,
+            null,
+            "application/json",
+            undefined,
+            { redirectOnForbidden: false }
+          );
+          if (onHand?.status === 200) {
+            const eligible = (onHand.data || []).filter((row) => sameLocation(value(row, "sub_inventory_id"), form.subInventoryId) && sameLocation(value(row, "locator_id"), form.locatorId) && value(row, "serial_number") === cancelledSerial);
+            setMatches(eligible);
+            setSelectedStock(eligible.length === 1 ? eligible[0] : null);
+          }
+        }
+      } else {
+        showError(response, "Unable to cancel booking.");
+      }
+    } finally {
+      busy.current = false;
+      setLoading(false);
+    }
+  };
+
   const exportHistoryExcel = () => exportToExcel(history.map((row) => ({
     "Booking No.": row.bookingNo, "Booking Date": row.bookingDate,
     "Customer Name": row.customerName, "Mobile Number": row.customerMobileNo,
@@ -203,11 +283,11 @@ const Booking = () => {
         <Grid item xs={12} md={3}><TextField fullWidth type="date" label="To Date" InputLabelProps={{ shrink: true }} value={historyDates.toDate} onChange={(event) => setHistoryDates((current) => ({ ...current, toDate: event.target.value }))} /></Grid>
         <Grid item><Button variant="contained" disabled={historyLoading} onClick={() => fetchHistory()}>Search History</Button></Grid>
         <Grid item sx={{ marginLeft: "auto" }}><IconButton aria-label="Download Excel" title="Download Excel" color="success" disabled={historyLoading || !history.length} onClick={exportHistoryExcel}><FileDownloadIcon /></IconButton><IconButton aria-label="Download PDF" title="Download PDF" color="error" disabled={historyLoading || !history.length} onClick={exportHistoryPdf}><PictureAsPdfIcon /></IconButton></Grid>
-        <Grid item xs={12}><Box sx={{ overflowX: "auto" }}><Table size="small"><TableHead><TableRow>{["Booking No.", "Date", "Customer", "Mobile", "Item", "Serial", "Store", "Sub-inventory", "Locator", "Status"].map((label) => <TableCell key={label}>{label}</TableCell>)}</TableRow></TableHead><TableBody>{history.map((row, index) => <TableRow key={`${row.bookingNo}-${index}`}><TableCell><Button onClick={() => findBooking(row.bookingNo)}>{row.bookingNo}</Button></TableCell><TableCell>{row.bookingDate}</TableCell><TableCell>{row.customerName}</TableCell><TableCell>{row.customerMobileNo}</TableCell><TableCell>{row.itemDescription || row.itemNumber}</TableCell><TableCell>{row.serialNumber}</TableCell><TableCell>{row.storeName}</TableCell><TableCell>{row.subInventoryId}</TableCell><TableCell>{row.locatorId}</TableCell><TableCell>{row.status}</TableCell></TableRow>)}{!history.length && <TableRow><TableCell colSpan={10}>No bookings found.</TableCell></TableRow>}</TableBody></Table></Box></Grid>
+        <Grid item xs={12}><Box sx={{ overflowX: "auto" }}><Table size="small"><TableHead><TableRow>{["Booking No.", "Date", "Customer", "Mobile", "Item", "Serial", "Store", "Sub-inventory", "Locator", "Status", "Action"].map((label) => <TableCell key={label}>{label}</TableCell>)}</TableRow></TableHead><TableBody>{history.map((row, index) => <TableRow key={`${row.bookingNo}-${index}`}><TableCell><Button onClick={() => findBooking(row.bookingNo)}>{row.bookingNo}</Button></TableCell><TableCell>{row.bookingDate}</TableCell><TableCell>{row.customerName}</TableCell><TableCell>{row.customerMobileNo}</TableCell><TableCell>{row.itemDescription || row.itemNumber}</TableCell><TableCell>{row.serialNumber}</TableCell><TableCell>{row.storeName}</TableCell><TableCell>{row.subInventoryId}</TableCell><TableCell>{row.locatorId}</TableCell><TableCell>{row.status}</TableCell><TableCell>{canCancelBooking(row.status, row.serialNumber) && <Button size="small" color="error" variant="outlined" disabled={loading} onClick={() => openCancelDialog(row.serialNumber, row.bookingNo)}>Cancel Booking</Button>}</TableCell></TableRow>)}{!history.length && <TableRow><TableCell colSpan={11}>No bookings found.</TableCell></TableRow>}</TableBody></Table></Box></Grid>
       </Grid></Card></Grid>}
       {booking && <Grid item xs={12}><Card sx={{ p: 2 }}><Grid container spacing={2}><Grid item xs={12}><Typography variant="h6">{booking.bookingNo} <Chip size="small" label={booking.status} variant="outlined" /></Typography></Grid>
         {[['Customer Name', booking.customerName], ['Mobile', booking.customerMobileNo], ['Preferred Store', stores.find((store) => String(store.id) === String(booking.preferredStoreId))?.name || booking.preferredStoreId], ['Expires', booking.expiresAt], ['Remarks', booking.remarks]].map(([label, item]) => <Grid item xs={12} md={4} key={label}><TextField fullWidth label={label} value={item || "—"} InputProps={{ readOnly: true }} /></Grid>)}
-        <Grid item xs={12}><LineTable lines={booking.lines || []} readOnly /></Grid>
+        <Grid item xs={12}><LineTable lines={booking.lines || []} readOnly onCancel={(serialNo) => openCancelDialog(serialNo, booking.bookingNo)} /></Grid>
       </Grid></Card></Grid>}
       {canCreate && creating && <><Grid item xs={12}><Card sx={{ p: 2 }}><Grid container spacing={2}>
         <Grid item xs={12} md={4}><TextField fullWidth required label="Customer name" value={form.customerName} onChange={update("customerName")} /></Grid><Grid item xs={12} md={4}><TextField fullWidth required label="Mobile number" value={form.customerMobileNo} onChange={update("customerMobileNo")} /></Grid>
@@ -219,14 +299,47 @@ const Booking = () => {
       </Grid></Card></Grid>
       <Grid item xs={12}><Card sx={{ p: 2 }}><Grid container spacing={2} alignItems="center"><Grid item xs={12} md={5}><TextField fullWidth label="Serial number" value={serial} onChange={(event) => { setSerial(event.target.value); clearStock(); }} onKeyDown={(event) => event.key === "Enter" && lookupSerial()} /></Grid><Grid item><Button variant="contained" disabled={loading || !serial.trim()} onClick={lookupSerial}>Search Serial</Button></Grid></Grid>
         {matches.length > 1 && <Autocomplete sx={{ mt: 2 }} options={matches} getOptionLabel={(item) => `${value(item, "locator_id", "locatorId")} — ${value(item, "item_description", "itemDescription")}`} onChange={(_, item) => setSelectedStock(item)} renderInput={(params) => <TextField {...params} label="Select stock location" />} />}
-        {selectedStock && <Box sx={{ mt: 2, display: "flex", gap: 2, alignItems: "center", flexWrap: "wrap" }}><Typography>{value(selectedStock, "item")} — {value(selectedStock, "item_description")}</Typography><BookingStockStatus status={stockStatus(selectedStock)} /><Button disabled={loading || stockStatus(selectedStock) !== "AVAILABLE"} onClick={addLine}>Add device</Button></Box>}
+        {selectedStock && <Box sx={{ mt: 2, display: "flex", gap: 2, alignItems: "center", flexWrap: "wrap" }}><Typography>{value(selectedStock, "item")} — {value(selectedStock, "item_description")}</Typography><BookingStockStatus status={stockStatus(selectedStock)} /><Button disabled={loading || stockStatus(selectedStock) !== "AVAILABLE"} onClick={addLine}>Add device</Button>{canCancelBooking(stockStatus(selectedStock), value(selectedStock, "serial_number", "serialNumber")) && <Button color="error" variant="outlined" size="small" disabled={loading} onClick={() => openCancelDialog(value(selectedStock, "serial_number", "serialNumber"))}>Cancel Booking</Button>}</Box>}
       </Card></Grid>
       <Grid item xs={12}><LineTable lines={lines} onRemove={(index) => setLines((current) => current.filter((_, lineIndex) => lineIndex !== index))} /><Button sx={{ mt: 2 }} variant="contained" disabled={loading || !lines.length || !form.customerName.trim() || !form.customerMobileNo.trim()} onClick={submit}>Create Booking</Button></Grid></>}
     </Grid>
+    {cancelTarget && (
+      <Dialog open fullWidth maxWidth="sm" onClose={closeCancelDialog} TransitionComponent={Transition}>
+        <DialogTitle>Cancel Booking - {cancelTarget.serialNumber}</DialogTitle>
+        <DialogContent>
+          <Alert severity="warning" sx={{ mb: 2 }}>
+            {`Are you sure you want to cancel the booking for serial number ${cancelTarget.serialNumber}? The item status will return to AVAILABLE.`}
+          </Alert>
+          <TextField
+            fullWidth
+            multiline
+            minRows={2}
+            label="Cancellation Reason (Optional)"
+            value={cancelReason}
+            onChange={(event) => setCancelReason(event.target.value)}
+            inputProps={{ maxLength: 500 }}
+            helperText={`${cancelReason.length}/500`}
+            disabled={loading}
+          />
+        </DialogContent>
+        <DialogActions>
+          <Button color="error" variant="contained" disabled={loading} onClick={confirmCancelBooking}>
+            Confirm Cancel
+          </Button>
+          <Button variant="outlined" disabled={loading} onClick={closeCancelDialog}>
+            Close
+          </Button>
+        </DialogActions>
+      </Dialog>
+    )}
     {loading && <LoaderDialog open={loading} />}{notice && <Notification open setOpen={() => setNotice(null)} message={notice.message} severity={notice.severity} />}
   </Box>;
 };
 
-const LineTable = ({ lines, onRemove, readOnly }) => <Table size="small" sx={{ mt: 2 }}><TableHead><TableRow>{["Item code", "Description", "Location", "Quantity", "Serial", "IMEI", "Status", ...(readOnly ? [] : [""])].map((header) => <TableCell key={header}>{header}</TableCell>)}</TableRow></TableHead><TableBody>{lines.map((line, index) => <TableRow key={`${line.serialNumber || line.serial_number}-${index}`}><TableCell>{value(line, "itemNumber", "item_number")}</TableCell><TableCell>{value(line, "itemDescription", "item_description")}</TableCell><TableCell>{value(line, "locatorId", "locator_id")}</TableCell><TableCell>{line.quantity}</TableCell><TableCell>{String(value(line, "serialNumber", "serial_number"))}</TableCell><TableCell>{String(value(line, "imeiNumber", "imei_number"))}</TableCell><TableCell>{readOnly ? <Chip size="small" label={value(line, "lineStatus", "line_status") || "—"} variant="outlined" /> : <BookingStockStatus status={line.bookingStatus} />}</TableCell>{!readOnly && <TableCell><IconButton aria-label="remove line" onClick={() => onRemove(index)}><DeleteIcon /></IconButton></TableCell>}</TableRow>)}</TableBody></Table>;
+const LineTable = ({ lines, onRemove, onCancel, readOnly }) => <Table size="small" sx={{ mt: 2 }}><TableHead><TableRow>{["Item code", "Description", "Location", "Quantity", "Serial", "IMEI", "Status", ...(readOnly ? ["Action"] : [""])].map((header) => <TableCell key={header}>{header}</TableCell>)}</TableRow></TableHead><TableBody>{lines.map((line, index) => {
+  const lineSerial = String(value(line, "serialNumber", "serial_number"));
+  const status = value(line, "lineStatus", "line_status");
+  return <TableRow key={`${lineSerial}-${index}`}><TableCell>{value(line, "itemNumber", "item_number")}</TableCell><TableCell>{value(line, "itemDescription", "item_description")}</TableCell><TableCell>{value(line, "locatorId", "locator_id")}</TableCell><TableCell>{line.quantity}</TableCell><TableCell>{lineSerial}</TableCell><TableCell>{String(value(line, "imeiNumber", "imei_number"))}</TableCell><TableCell>{readOnly ? <Chip size="small" label={status || "—"} variant="outlined" /> : <BookingStockStatus status={line.bookingStatus} />}</TableCell>{readOnly ? <TableCell>{canCancelBooking(status, lineSerial) && onCancel && <Button size="small" color="error" variant="outlined" onClick={() => onCancel(lineSerial)}>Cancel Booking</Button>}</TableCell> : <TableCell><IconButton aria-label="remove line" onClick={() => onRemove(index)}><DeleteIcon /></IconButton></TableCell>}</TableRow>;
+})}</TableBody></Table>;
 
 export default Booking;

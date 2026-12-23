@@ -30,6 +30,36 @@ const row = {
 
 const page = { content: [row], number: 0, size: 20, totalElements: 42, totalPages: 3 };
 
+function grant(...actions) {
+  localStorage.setItem("privileges", JSON.stringify([{
+    module: "Price Setting", pagesWithPermissions: { "Pricing Details": ["View", ...actions] },
+  }]));
+}
+
+beforeEach(() => grant("Create", "Update", "Delete"));
+afterEach(() => localStorage.clear());
+
+test.each([
+  [[], []],
+  [["Create"], ["Add New", "Copy"]],
+  [["Update"], ["Edit"]],
+  [["Delete"], ["Delete"]],
+])("pricing actions require their assigned grants %j", async (permissions, expected) => {
+  grant(...permissions);
+  await renderPricing();
+  const buttons = screen.queryAllByRole("button").map(button => button.getAttribute("aria-label") || button.textContent);
+  expect(buttons).toEqual(expected);
+});
+
+test("revoking Delete before confirmation prevents the request", async () => {
+  await renderPricing();
+  fireEvent.click(screen.getByLabelText("Delete"));
+  grant();
+  fireEvent.click(screen.getByText("Delete"));
+  expect(await screen.findByText(/no longer have permission/)).toBeInTheDocument();
+  expect(Route).not.toHaveBeenCalledWith("DELETE", "/Pricing/5", null, null, null);
+});
+
 async function renderPricing() {
   Route.mockResolvedValueOnce({ status: 200, data: page });
   render(<ThemeProvider theme={createTheme({ palette: { bg: { light: "#333" } } })}>

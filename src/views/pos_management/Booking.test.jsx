@@ -123,3 +123,41 @@ test("accepts the assigned locator when the API returns different capitalization
   fireEvent.click(screen.getByRole("button", { name: "Search Serial" }));
   expect(await screen.findByRole("button", { name: "Add device" })).toBeEnabled();
 });
+
+test("cancels an active booked item by serial number with optional reason and refreshes", async () => {
+  signIn("Regional Manager");
+  let cancelled = false;
+  Route.mockImplementation(async (method, path) => {
+    if (path === "/Common/FetchStore") return ok([{ id: 12, name: "Test Office" }]);
+    if (method === "GET" && path.startsWith("/Report/booking?")) {
+      return ok([{
+        bookingNo: "BK/TH1/2026/00001", bookingDate: "2026-12-23", customerName: "Booking Test",
+        customerMobileNo: "17123456", itemNumber: "PHONE", itemDescription: "Test phone",
+        serialNumber: "000123", storeName: "Test Office", subInventoryId: "FA",
+        locatorId: "Stock", status: cancelled ? "CANCELLED" : "ACTIVE",
+      }]);
+    }
+    if (method === "POST" && path === "/Booking/cancel") {
+      cancelled = true;
+      return ok({ status: "CANCELLED" });
+    }
+    return ok([]);
+  });
+  render(<Booking />);
+  fireEvent.click(await screen.findByRole("button", { name: "Cancel Booking" }));
+  expect(screen.getByText(/Cancel Booking - 000123/)).toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText(/Cancellation Reason/i), { target: { value: "Customer requested" } });
+  fireEvent.click(screen.getByRole("button", { name: "Confirm Cancel" }));
+  expect(await screen.findByText("Booking cancelled for serial 000123.")).toBeInTheDocument();
+  expect(Route).toHaveBeenCalledWith(
+    "POST",
+    "/Booking/cancel",
+    null,
+    { serialNumber: "000123", cancellationReason: "Customer requested" },
+    null,
+    "application/json",
+    undefined,
+    { redirectOnForbidden: false }
+  );
+  expect(await screen.findByText("CANCELLED")).toBeInTheDocument();
+});

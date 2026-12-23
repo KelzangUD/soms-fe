@@ -8,7 +8,7 @@ import RetailRepairSaleForm from "./RetailRepairSaleForm";
 import { warrantyError } from "../../services/warrantyReplacementService";
 
 const emptyIntake = { customerName: "", mobileNo: "", reportedIssue: "", qclReferenceNo: "",
-  coverageDecision: "", coverageReason: "", warrantyStatus: "", serviceOutcome: "" };
+  coverageReason: "", warrantyStatus: "", serviceOutcome: "" };
 const fieldGrid = { display: "grid", gridTemplateColumns: { xs: "1fr", sm: "repeat(2, minmax(0, 1fr))" }, gap: 2 };
 const serviceChargeItemCode = "OM-SVC-0000047";
 const honorServiceDescription = "Honered Services charges";
@@ -123,10 +123,6 @@ export default function WarrantyRepairIntake() {
           <TextField required type="tel" label="Mobile number" name="mobileNo" value={intake.mobileNo} onChange={updateField} size="small" fullWidth />
           <TextField required multiline minRows={2} label="Reported issue" name="reportedIssue" value={intake.reportedIssue}
             onChange={updateField} size="small" fullWidth sx={{ gridColumn: "1 / -1" }} />
-          <TextField required select label="Coverage decision" name="coverageDecision" value={intake.coverageDecision}
-            onChange={updateField} size="small" fullWidth>
-            <MenuItem value="COVERED">Covered</MenuItem><MenuItem value="NOT_COVERED">Not covered</MenuItem>
-          </TextField>
           <TextField required select label="Warranty status" name="warrantyStatus" value={intake.warrantyStatus}
             onChange={updateField} size="small" fullWidth>
             <MenuItem value="IN_WARRANTY">In warranty</MenuItem><MenuItem value="OUT_OF_WARRANTY">Out of warranty</MenuItem>
