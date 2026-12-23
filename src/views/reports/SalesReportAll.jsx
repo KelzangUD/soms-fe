@@ -18,7 +18,7 @@ import { LoaderDialog, Notification } from "../../ui/index";
 import { CustomDataTable, PrintSection } from "../../component/common/index";
 import Route from "../../routes/Route";
 import { sales_report_all_columns } from "../../data/static";
-import { exportToExcel } from "react-json-to-excel";
+import * as XLSX from "xlsx";
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
 import { useReactToPrint } from "react-to-print";
@@ -43,7 +43,7 @@ const excelAmount = (value) => {
 
 // Give every row the full schema, including the section title that starts the sheet.
 const toSalesExcelRow = (row) => ({
-  "Sl. No": row.sl ?? "",
+  "Sl. No": row.isTitle ? row.item_code ?? "" : row.sl ?? "",
   "Posting Date": row.posting_Date ?? "",
   "Sales Type": row.sales_type ?? "",
   "Sales Order No.": row.salesOrderNo ?? "",
@@ -55,7 +55,7 @@ const toSalesExcelRow = (row) => ({
   "Customer Account Code": row.customer_account_code ?? "",
   "Item Code": row.isTitle ? "" : row.item_code ?? "",
   "Revenue Head": row.revenue_head ?? "",
-  "Description": (row.isTitle ? row.item_code : row.item_description) ?? "",
+  "Description": row.isTitle ? "" : row.item_description ?? "",
   "Serial No.": row.serial_number ?? "",
   "Revenue Amount": excelAmount(row.gross_amount),
   "Discount Value": excelAmount(row.discount_Value),
@@ -2112,7 +2112,20 @@ const SalesReportAll = () => {
     : sales_report_all_columns(isMdUp);
 
   const exportSalesExcel = () => {
-    exportToExcel(salesAllReport.map(toSalesExcelRow), "Sales All-Report");
+    const excelRows = salesAllReport.map(toSalesExcelRow);
+    const worksheet = XLSX.utils.json_to_sheet(excelRows);
+    const lastColIndex = excelRows.length ? Object.keys(excelRows[0]).length - 1 : 0;
+    const merges = [];
+    salesAllReport.forEach((row, index) => {
+      if (row.isTitle && lastColIndex > 0) {
+        const sheetRow = index + 1; // row 0 is the header row
+        merges.push({ s: { r: sheetRow, c: 0 }, e: { r: sheetRow, c: lastColIndex } });
+      }
+    });
+    if (merges.length) worksheet["!merges"] = merges;
+    const workbook = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(workbook, worksheet, "Sheet1");
+    XLSX.writeFile(workbook, "Sales All-Report.xlsx");
   };
 
   return (

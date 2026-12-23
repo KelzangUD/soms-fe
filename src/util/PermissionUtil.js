@@ -6,6 +6,15 @@ const getPrivileges = () => {
   }
 };
 
+export const getPricingPermissions = (privileges = getPrivileges()) => {
+  if (!Array.isArray(privileges)) return [];
+  const pricing = privileges.find(entry => entry?.module === "Price Setting");
+  const permissions = pricing?.pagesWithPermissions?.["Pricing Details"];
+  return Array.isArray(permissions) && permissions.includes("View") ? permissions : [];
+};
+
+export const canAccessPricing = (privileges) => getPricingPermissions(privileges).includes("View");
+
 export const canViewWarrantyReport = (privileges = getPrivileges()) =>
   Array.isArray(privileges) && privileges.some(({ module, pagesWithPermissions }) =>
     (module === "Reports" && pagesWithPermissions?.["Samsung Warranty Report"]?.includes("View")) ||

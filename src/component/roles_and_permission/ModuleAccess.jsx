@@ -29,6 +29,8 @@ import InventoryIcon from "@mui/icons-material/Inventory";
 import ShoppingCartIcon from "@mui/icons-material/ShoppingCart";
 import SettingsIcon from "@mui/icons-material/Settings";
 import BuildIcon from "@mui/icons-material/Build";
+import PriceChangeIcon from "@mui/icons-material/PriceChange";
+import { permissionColumns } from "./permissionColumns";
 import Route from "../../routes/Route";
 import Notification from "../../ui/Notification";
 
@@ -36,6 +38,7 @@ const iconList = [
   { role: "Work Structures", icon: <ManageAccountsIcon /> },
   { role: "Employee", icon: <PeopleIcon /> },
   { role: "POS Management", icon: <PointOfSaleIcon /> },
+  { role: "Price Setting", icon: <PriceChangeIcon /> },
   { role: "Collections", icon: <CollectionsIcon /> },
   { role: "Purchase", icon: <ShoppingCartIcon /> },
   { role: "Inventory", icon: <InventoryIcon /> },
@@ -57,6 +60,7 @@ const ModuleAccess = ({
   const [moduleList, setModuleList] = useState([]);
   const [access, setAccess] = useState([]);
   const [permissionList, setPermissionList] = useState([]);
+  const columns = permissionColumns(permissionList);
   const [notificationMsg, setNotificationMsg] = useState("");
   const [showNotification, setShowNotification] = useState(false);
   const [severity, setSeverity] = useState("");
@@ -259,21 +263,9 @@ const ModuleAccess = ({
                         <TableCell sx={{ fontWeight: "800" }}>
                           Module Permission
                         </TableCell>
-                        <TableCell align="right" sx={{ fontWeight: "800" }}>
-                          View
-                        </TableCell>
-                        <TableCell align="right" sx={{ fontWeight: "800" }}>
-                          Create
-                        </TableCell>
-                        <TableCell align="right" sx={{ fontWeight: "800" }}>
-                          Update
-                        </TableCell>
-                        <TableCell align="right" sx={{ fontWeight: "800" }}>
-                          Import
-                        </TableCell>
-                        <TableCell align="right" sx={{ fontWeight: "800" }}>
-                          Export
-                        </TableCell>
+                        {columns.map(name => (
+                          <TableCell key={name} align="right" sx={{ fontWeight: "800" }}>{name}</TableCell>
+                        ))}
                       </TableRow>
                     </TableHead>
                     <TableBody>
@@ -302,13 +294,7 @@ const ModuleAccess = ({
                                 </TableCell>
 
                                 {/* Render checkboxes for each permission type */}
-                                {[
-                                  "View",
-                                  "Create",
-                                  "Update",
-                                  "Import",
-                                  "Export",
-                                ].map((perm) => {
+                                {columns.map((perm) => {
                                   const permission = permissions.find(
                                     (p) => p.permission_name === perm
                                   );

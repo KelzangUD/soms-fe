@@ -250,7 +250,7 @@ export const on_hand_report_columns = (isMdUp) => {
 };
 
 // ===================== All Item Report Headers ===============================
-export const all_item_columns = (isMdUp, onAction) => {
+export const all_item_columns = (isMdUp, onAction, canPerform) => {
   return [
     {
       field: "sl",
@@ -310,7 +310,7 @@ export const all_item_columns = (isMdUp, onAction) => {
         ["Edit", EditIcon],
         ["Copy", CopyIcon],
         row.status === "In_Active" ? ["Activate", UndoIcon] : ["Delete", DeleteIcon],
-      ].map(([label, Icon]) => (
+      ].filter(([label]) => canPerform(label)).map(([label, Icon]) => (
         <Tooltip key={label} title={label} describeChild>
           <span>
             <IconButton
@@ -326,7 +326,8 @@ export const all_item_columns = (isMdUp, onAction) => {
         </Tooltip>
       )),
     },
-  ].map((column) => ({
+  ].filter(column => column.field !== "action" || ["Copy", "Edit", "Delete"].some(canPerform))
+    .map((column) => ({
     ...column,
     minWidth: column.width || (column.field === "description" ? 180 : 75),
     sortable: !["sl", "action"].includes(column.field),
