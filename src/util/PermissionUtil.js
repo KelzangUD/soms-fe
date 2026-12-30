@@ -36,3 +36,23 @@ export const getPagePermissions = (pageName) => {
 
   return warrantyModule?.pagesWithPermissions?.[pageName] || [];
 };
+
+const currentRole = () => {
+  try {
+    return JSON.parse(localStorage.getItem("userDetails"))?.roleName;
+  } catch {
+    return undefined;
+  }
+};
+
+export const canManageRepairFees = () =>
+  currentRole() === "Administrator" && getPricingPermissions().includes("Manage Repair Fees");
+
+export const canOpenModule = (name, privileges = getPrivileges()) => {
+  if (!["Collections", "Purchase"].includes(name)) return true;
+  const role = currentRole();
+  if (!role || ["Marketing Officer", "Audit Officer", "General Manager"].includes(role)) return false;
+  return Array.isArray(privileges) && privileges.some(entry => entry?.module === name &&
+    Object.values(entry.pagesWithPermissions || {}).some(grants =>
+      Array.isArray(grants) && grants.includes("View")));
+};

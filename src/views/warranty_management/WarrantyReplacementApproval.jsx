@@ -317,7 +317,7 @@ export function WarrantyRequestList({ mode, title }) {
                       <Table size="small" aria-label="Approval history" sx={{ minWidth: 620 }}>
                         <TableHead sx={{ bgcolor: "action.hover" }}>
                           <TableRow>
-                            {["User Code", "Action", "Action Date", "Remarks"].map((heading) => (
+                            {["User Code", "Role", "Action", "Action Date", "Remarks"].map((heading) => (
                               <TableCell key={heading} sx={{ fontWeight: 700, whiteSpace: "nowrap" }}>
                                 {heading}
                               </TableCell>
@@ -329,6 +329,9 @@ export function WarrantyRequestList({ mode, title }) {
                             <TableRow key={`${entry.actionDate || "action"}-${index}`} hover>
                               <TableCell sx={{ whiteSpace: "nowrap", fontWeight: 500 }}>
                                 {entry.userCode || "—"}
+                              </TableCell>
+                              <TableCell>
+                                {entry.role || "—"}
                               </TableCell>
                               <TableCell>
                                 <Chip size="small" variant="outlined" label={statusLabel(entry.action) || "—"} />

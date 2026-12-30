@@ -38,6 +38,7 @@ const SignIn = () => {
     setFormData({ ...formData, [e.target.name]: e.target.value });
   };
   const fetchUserDetails = async (username) => {
+    localStorage.removeItem("userDetails");
     const res = await Route(
       "GET",
       `/Common/fetchUserDtls?userId=${username}`,
@@ -45,8 +46,9 @@ const SignIn = () => {
       null,
       null
     );
-    if (res?.status === 200) {
-      localStorage.setItem("userDetails", JSON.stringify(res?.data));
+    if (res?.status === 200 && res.data?.roleName) {
+      localStorage.setItem("userDetails", JSON.stringify(res.data));
+      return true;
     }
   };
 
@@ -75,7 +77,12 @@ const SignIn = () => {
             null
           );
           if (response?.status === 200) {
-            fetchUserDetails(formData?.username);
+            if (!(await fetchUserDetails(formData?.username))) {
+              setMessage("Could not load your role. Please sign in again.");
+              setSeverity("error");
+              setOpen(true);
+              return;
+            }
             localStorage.setItem("username", formData?.username);
             localStorage.setItem("access_token", res?.data?.access_token);
             localStorage.setItem("refresh_token", res?.data?.refresh_token);

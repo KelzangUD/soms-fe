@@ -229,9 +229,11 @@ const CreateTransferOrder = ({
     }));
   };
   const descriptionHandle = (e, value) => {
+    setSerialInputDisabled(!value || value.serial_controlled === "N");
     if (value === null) {
       setTransferOrderDTOList((prev) => ({
         ...prev,
+        item_Serial_Number: "",
         item_Description: "",
         item_Number: "",
         uom: "",
@@ -240,13 +242,13 @@ const CreateTransferOrder = ({
     } else {
       setTransferOrderDTOList((prev) => ({
         ...prev,
+        item_Serial_Number: "",
         item_Description: value?.label,
         item_Number: value?.item_Number,
         uom: value?.uom,
         id: value?.id,
         availaibleQty: value?.availaibleQty,
       }));
-      setSerialInputDisabled(value?.serial_controlled === "N" ? true : false);
     }
   };
   const serialNumberHandle = (e) => {
@@ -295,51 +297,34 @@ const CreateTransferOrder = ({
           return;
         }
       }
-      if (serialInputDisabled) {
-        setParameters((prev) => ({
-          ...prev,
-          transferOrderItemDTOList: [
-            ...prev.transferOrderItemDTOList,
-            transferOrderItemDTOList,
-          ],
-        }));
-        setTransferOrderDTOList((prev) => ({
-          ...prev,
-          item_Description: "",
-          item_Number: "",
-          item_Serial_Number: "",
-          uom: "",
-          qty: "",
-          availaibleQty: "",
-        }));
-      } else {
+      if (!serialInputDisabled) {
         const validation = await validateSerialNumberWithLocator(
-          transferOrderItemDTOList?.item_Serial_Number,
-          transferOrderItemDTOList?.item_Number
+          transferOrderItemDTOList.item_Serial_Number,
+          transferOrderItemDTOList.item_Number
         );
-        if (validation === "False") {
-          setNotificationMsg("Please Valid Serial Number");
-          setSeverity("info");
+        if (!validation.valid) {
+          setNotificationMsg(validation.message);
+          setSeverity("error");
           setShowNotification(true);
-        } else {
-          setParameters((prev) => ({
-            ...prev,
-            transferOrderItemDTOList: [
-              ...prev.transferOrderItemDTOList,
-              transferOrderItemDTOList,
-            ],
-          }));
-          setTransferOrderDTOList((prev) => ({
-            ...prev,
-            item_Description: "",
-            item_Number: "",
-            item_Serial_Number: "",
-            uom: "",
-            qty: "",
-            availaibleQty: "",
-          }));
+          return;
         }
       }
+      setParameters((prev) => ({
+        ...prev,
+        transferOrderItemDTOList: [
+          ...prev.transferOrderItemDTOList,
+          transferOrderItemDTOList,
+        ],
+      }));
+      setTransferOrderDTOList((prev) => ({
+        ...prev,
+        item_Description: "",
+        item_Number: "",
+        item_Serial_Number: "",
+        uom: "",
+        qty: "",
+        availaibleQty: "",
+      }));
     }
   };
   const removeItemHandle = (params) => {
@@ -984,7 +969,7 @@ const CreateTransferOrder = ({
           alertMessage={notificationMsg}
         />
       )}
-      {showNotification && (severity === "info" || severity === "warning") && (
+      {showNotification && severity !== "success" && (
         <Notification
           open={showNotification}
           setOpen={setShowNotification}
