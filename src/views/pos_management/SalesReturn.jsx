@@ -1,5 +1,8 @@
 import React, { useState } from "react";
-import { Alert, Box, Button, Card, Grid, Paper, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, TextField } from "@mui/material";
+import {
+  Alert, Box, Button, Card, Dialog, DialogActions, DialogContent, DialogTitle,
+  Grid, Paper, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, TextField,
+} from "@mui/material";
 import GetAppIcon from "@mui/icons-material/GetApp";
 import Route from "../../routes/Route";
 import { Notification, LoaderDialog, Title } from "../../ui/index";
@@ -15,6 +18,7 @@ export default function SalesReturn() {
   const [invoice, setInvoice] = useState(null);
   const [serviceRemarks, setServiceRemarks] = useState("");
   const [loading, setLoading] = useState(false);
+  const [confirmOpen, setConfirmOpen] = useState(false);
   const [notice, setNotice] = useState({ open: false, severity: "info", message: "" });
   const notify = (message, severity = "info") => setNotice({ open: true, severity, message });
   const header = invoice?.salesHeaderDtls || {};
@@ -45,10 +49,15 @@ export default function SalesReturn() {
     } catch { notify("Unable to fetch invoice.", "error"); }
     finally { setLoading(false); }
   };
-  const submit = async () => {
+  const submit = () => {
     if (!invoice?.eligibleForReturn) return notify("This invoice is not eligible for return.", "error");
     if (!serviceRemarks.trim()) return notify("Return reason is required.");
-    if (!window.confirm("This will return the complete invoice and reverse the original payment allocation.")) return;
+    setConfirmOpen(true);
+  };
+
+  const postReturn = async () => {
+    if (!confirmOpen || loading) return;
+    setConfirmOpen(false);
     setLoading(true);
     try {
       const formData = new FormData();
@@ -94,5 +103,29 @@ export default function SalesReturn() {
       <Grid item xs={12}><Card><Title title="Return Details" /><Grid p={2}><TextField fullWidth required multiline minRows={2} label="Return Reason" value={serviceRemarks} disabled={loading || !invoice.eligibleForReturn} onChange={(e) => setServiceRemarks(e.target.value)} /></Grid></Card></Grid>
       <Grid item xs={12} display="flex" justifyContent="flex-end" gap={1}><Button variant="contained" disabled={loading || !invoice.eligibleForReturn} onClick={submit}>Create & Post Full Return</Button><Button variant="outlined" color="error" disabled={loading} onClick={() => { setInvoice(null); setInvoiceNo(""); setServiceRemarks(""); }}>Cancel</Button></Grid>
     </>}
-  </Grid>{loading && <LoaderDialog open={loading} />}{notice.open && <Notification open={notice.open} setOpen={(open) => setNotice((value) => ({ ...value, open }))} message={notice.message} severity={notice.severity} />}</Box>;
+  </Grid>
+    <Dialog
+      open={confirmOpen}
+      onClose={() => setConfirmOpen(false)}
+      aria-labelledby="sales-return-title"
+      aria-describedby="sales-return-warning"
+      maxWidth="xs"
+      fullWidth
+    >
+      <DialogTitle id="sales-return-title">Post full sales return?</DialogTitle>
+      <DialogContent>
+        <Alert severity="warning" id="sales-return-warning">
+          This will return all items on invoice <strong>{invoiceNo.trim()}</strong> and reverse the original payment allocation.
+        </Alert>
+      </DialogContent>
+      <DialogActions>
+        <Button autoFocus onClick={() => setConfirmOpen(false)}>Cancel</Button>
+        <Button variant="contained" color="error" disabled={loading} onClick={postReturn}>
+          Post Full Return
+        </Button>
+      </DialogActions>
+    </Dialog>
+    {loading && <LoaderDialog open={loading} />}
+    {notice.open && <Notification open={notice.open} setOpen={(open) => setNotice((value) => ({ ...value, open }))} message={notice.message} severity={notice.severity} />}
+  </Box>;
 }
