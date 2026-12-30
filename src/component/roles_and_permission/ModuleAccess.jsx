@@ -38,6 +38,7 @@ const iconList = [
   { role: "Work Structures", icon: <ManageAccountsIcon /> },
   { role: "Employee", icon: <PeopleIcon /> },
   { role: "POS Management", icon: <PointOfSaleIcon /> },
+  { role: "Booking", icon: <ShoppingCartIcon /> },
   { role: "Price Setting", icon: <PriceChangeIcon /> },
   { role: "Collections", icon: <CollectionsIcon /> },
   { role: "Purchase", icon: <ShoppingCartIcon /> },

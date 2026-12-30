@@ -215,7 +215,7 @@ const ValuePlus = () => {
       const res = await Route(
         "POST",
         "/Api/CRM/update_payment",
-        null,
+        access_token,
         data,
         null
       );

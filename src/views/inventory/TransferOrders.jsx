@@ -1,5 +1,10 @@
 import React, { useState, useEffect } from "react";
-import { Box, Button, Grid, IconButton } from "@mui/material";
+import {
+  Box, Button, Dialog, DialogActions, DialogContent, DialogContentText,
+  DialogTitle, Grid, IconButton, Tooltip,
+} from "@mui/material";
+import DeleteIcon from "@mui/icons-material/Delete";
+import WarningAmberIcon from "@mui/icons-material/WarningAmber";
 import AddIcon from "@mui/icons-material/Add";
 import EditIcon from "@mui/icons-material/Edit";
 import LocalShippingIcon from "@mui/icons-material/LocalShipping";
@@ -11,6 +16,9 @@ import { LoaderDialog, Notification, RenderStatus } from "../../ui/index";
 import { CustomDataTable } from "../../component/common/index";
 import Route from "../../routes/Route";
 import { useCommon } from "../../contexts/CommonContext";
+
+const canDelete = (row) =>
+  row?.status === "Not Shipped" && Boolean(row.transfer_order_no);
 
 const TransferOrders = () => {
   const empID = localStorage.getItem("username");
@@ -26,6 +34,11 @@ const TransferOrders = () => {
   const [view, setView] = useState(false);
   const [transferOrderDetails, setTransferOrderDetails] = useState({});
   const [isLoading, setIsLoading] = useState(false);
+  const [deleteOrderNo, setDeleteOrderNo] = useState(null);
+  const [isDeleting, setIsDeleting] = useState(false);
+  const selectedOrder = viewTransferOrderList.find(
+    (order) => order.transfer_order_no === deleteOrderNo
+  );
 
   const fetchTransferOrderList = async () => {
     setIsLoading(true);
@@ -37,25 +50,56 @@ const TransferOrders = () => {
         null,
         null
       );
-      if (res?.status === 200) {
-        setViewTransferOrderList(
-          res?.data?.map((item, index) => ({
-            id: index,
-            sl: index + 1,
-            transfer_order_no: item?.transfer_Order_Number,
-            transfer_from_code: item?.transfer_From_Name,
-            transfer_to_code: item?.transfer_To_Name,
-            posted_date: item?.stringTransferDate,
-            status: item?.status,
-          }))
-        );
-      }
+      if (res?.status !== 200) throw res;
+      setViewTransferOrderList(
+        res?.data?.map((item, index) => ({
+          id: index,
+          sl: index + 1,
+          transfer_order_no: item?.transfer_Order_Number,
+          transfer_from_code: item?.transfer_From_Name,
+          transfer_to_code: item?.transfer_To_Name,
+          posted_date: item?.stringTransferDate,
+          status: item?.status,
+        }))
+      );
     } catch (err) {
-      setNotificationMsg("Failed To Fetch Sales All Report");
+      setNotificationMsg("Failed to load transfer orders. Please refresh the page.");
       setSeverity("error");
       setShowNotification(true);
     } finally {
       setIsLoading(false);
+    }
+  };
+
+  const confirmDelete = async () => {
+    if (isDeleting || !canDelete(selectedOrder)) return;
+    setIsDeleting(true);
+    try {
+      const res = await Route(
+        "DELETE",
+        `/transferOrder/deleteTransferOrder?transferOrderNo=${encodeURIComponent(deleteOrderNo)}`,
+        access_token,
+        undefined,
+        null
+      );
+      if (res?.status !== 200) throw res;
+      setViewTransferOrderList((orders) =>
+        orders.filter((order) => order.transfer_order_no !== deleteOrderNo)
+      );
+      setSeverity("success");
+      setNotificationMsg(res.data?.responseText || "Transfer order deleted.");
+      setShowNotification(true);
+      await fetchTransferOrderList();
+    } catch (err) {
+      setSeverity("error");
+      setNotificationMsg(
+        err?.response?.data?.responseText || err?.data?.responseText ||
+          "Unable to delete transfer order."
+      );
+      setShowNotification(true);
+    } finally {
+      setDeleteOrderNo(null);
+      setIsDeleting(false);
     }
   };
 
@@ -160,6 +204,7 @@ const TransferOrders = () => {
     {
       field: "action",
       headerName: "Action",
+      minWidth: 150,
       flex: isMdUp ? 1.5 : undefined,
       width: isMdUp ? undefined : 150,
       renderCell: (params) => (
@@ -188,6 +233,19 @@ const TransferOrders = () => {
           >
             <LocalShippingIcon fontSize="inherit" />
           </IconButton>
+          <Tooltip title={canDelete(params.row) ? "Delete Transfer Order" : "Only Not Shipped orders can be deleted"}>
+            <span>
+              <IconButton
+                aria-label={`Delete transfer order ${params.row.transfer_order_no}`}
+                size="small"
+                color="error"
+                disabled={!canDelete(params.row) || isDeleting}
+                onClick={() => setDeleteOrderNo(params.row.transfer_order_no)}
+              >
+                <DeleteIcon fontSize="inherit" />
+              </IconButton>
+            </span>
+          </Tooltip>
         </>
       ),
     },
@@ -256,6 +314,33 @@ const TransferOrders = () => {
           transferOrderDetails={transferOrderDetails}
         />
       )}
+      <Dialog
+        open={canDelete(selectedOrder)}
+        onClose={() => !isDeleting && setDeleteOrderNo(null)}
+        aria-labelledby="delete-order-title"
+        aria-describedby="delete-order-description"
+        maxWidth="xs"
+        fullWidth
+      >
+        <DialogTitle id="delete-order-title" sx={{ display: "flex", gap: 1, alignItems: "center" }}>
+          <WarningAmberIcon color="warning" />
+          Delete transfer order?
+        </DialogTitle>
+        <DialogContent>
+          <DialogContentText id="delete-order-description">
+            Are you sure you want to delete transfer order <strong>{deleteOrderNo}</strong>?
+            This action cannot be undone.
+          </DialogContentText>
+        </DialogContent>
+        <DialogActions>
+          <Button autoFocus disabled={isDeleting} onClick={() => setDeleteOrderNo(null)}>
+            Cancel
+          </Button>
+          <Button variant="contained" color="error" disabled={isDeleting} onClick={confirmDelete}>
+            {isDeleting ? "Deleting…" : "Delete"}
+          </Button>
+        </DialogActions>
+      </Dialog>
       {showNotification && (
         <Notification
           open={showNotification}

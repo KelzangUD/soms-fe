@@ -253,13 +253,12 @@ test.each([
   render(<MemoryRouter><Requests /></MemoryRouter>);
   await screen.findByText("REJECTED");
   fireEvent.click(screen.getByRole("button", { name: "View details" }));
-  const history = await screen.findByRole("group", { name: "Approval action 1" });
-  expect(within(history).getByRole("textbox", { name: "Action" })).toHaveValue("REJECTED");
-  expect(within(history).getByRole("textbox", { name: "User code" })).toHaveValue(userCode);
-  expect(within(history).getByRole("textbox", { name: "Role" })).toHaveValue(role);
-  const savedReason = within(history).getByRole("textbox", { name: /Rejection reason/i });
-  expect(savedReason).toHaveValue(reason);
-  expect(savedReason.readOnly).toBe(true);
+  const history = await screen.findByRole("table", { name: "Approval history" });
+  const rejection = within(history).getByText(userCode).closest("tr");
+  for (const value of ["REJECTED", role, reason]) {
+    expect(within(rejection).getByText(value)).toBeInTheDocument();
+  }
+  expect(within(history).queryByRole("textbox")).toBeNull();
   expect(Route.mock.calls.some(([, path]) => path.endsWith("/requests/my"))).toBe(true);
 }, 30000);
 
@@ -287,7 +286,7 @@ test("history searches scoped stores, resets paging, and shows a pending return 
   }], payments: [{ method: "Cash", amount: 0 }] };
   Route.mockImplementation(async (_, path) => {
     const url = new URL(path, "http://localhost");
-    if (url.pathname.endsWith("/filters")) return ok({ today, stores: [{ storeId: 3, storeName: "Thimphu" }] });
+    if (url.pathname.endsWith("/filters")) return ok({ today, canSelectAllInScope: true, stores: [{ storeId: 3, storeName: "Thimphu" }] });
     if (url.pathname.endsWith("/details")) {
       expect(url.searchParams.get("requestNo")).toBe(requestNo);
       return ok({ request: { requestNo, status: "EXCHANGE_QUEUED" }, originalSale: sale,
@@ -306,7 +305,7 @@ test("history searches scoped stores, resets paging, and shows a pending return 
   render(<History />);
   await screen.findByRole("cell", { name: "PENDING" });
   expect(screen.getByRole("combobox", { name: "Office" })).toHaveValue("All offices");
-  expect(calls[0]).toEqual({ fromDate: today, toDate: today, page: "0", size: "20" });
+  expect(calls[0]).toEqual({ storeId: "ALL", fromDate: today, toDate: today, page: "0", size: "20" });
   fireEvent.click(screen.getByRole("button", { name: "Go to page 2" }));
   await waitFor(() => expect(calls.at(-1).page).toBe("1"));
   await screen.findByRole("cell", { name: "PENDING" });
@@ -337,7 +336,7 @@ test("history searches scoped stores, resets paging, and shows a pending return 
   fireEvent.keyDown(screen.getByRole("combobox", { name: "Office" }), { key: "ArrowDown" });
   fireEvent.click(await screen.findByRole("option", { name: "All offices" }));
   fireEvent.click(screen.getByRole("button", { name: "Search" }));
-  await waitFor(() => expect(calls.at(-1)).toEqual({ fromDate: today, toDate: today, page: "0", size: "20" }));
+  await waitFor(() => expect(calls.at(-1)).toEqual({ storeId: "ALL", fromDate: today, toDate: today, page: "0", size: "20" }));
   await screen.findByRole("cell", { name: "PENDING" });
   fireEvent.change(screen.getByLabelText(/^To date/), { target: { value: "2026-12-04" } });
   fireEvent.click(screen.getByRole("button", { name: "Search" }));
@@ -348,5 +347,5 @@ test("history searches scoped stores, resets paging, and shows a pending return 
   await screen.findByText("No posted warranty returns match these filters.");
   fireEvent.click(screen.getByRole("button", { name: "Download Excel" }));
   await waitFor(() => expect(download).toHaveBeenCalledTimes(2));
-  expect(exports[1]).toEqual({ fromDate: "2026-12-04", toDate: "2026-12-04" });
+  expect(exports[1]).toEqual({ storeId: "ALL", fromDate: "2026-12-04", toDate: "2026-12-04" });
 }, 30000);

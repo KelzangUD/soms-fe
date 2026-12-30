@@ -1,9 +1,9 @@
-import { canAccessPricing, canViewWarrantyReport } from "./PermissionUtil";
+import { canOpenModule, canAccessPricing, canViewWarrantyReport } from "./PermissionUtil";
 
 // ======================================================= Menu List Filter ==============================================
 export const menuListFilter = (menu, privileges) => {
   let visiblePrivileges = (privileges || []).filter(
-    entry => entry?.module !== "Price Setting" || canAccessPricing(privileges)
+    entry => canOpenModule(entry?.module, privileges) && (entry?.module !== "Price Setting" || canAccessPricing(privileges))
   );
   if (canViewWarrantyReport(visiblePrivileges)) {
     const warranty = visiblePrivileges.find((entry) => entry.module === "Warranty Management");

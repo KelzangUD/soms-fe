@@ -8,6 +8,7 @@ import { all_item_columns } from "../../data/static";
 import Route from "../../routes/Route";
 import { useCommon } from "../../contexts/CommonContext";
 import { LoaderDialog, Notification } from "../../ui/index";
+import RepairFees from "./RepairFees";
 import EditPricing from "./EditPricing";
 import { getPricingPermissions } from "../../util/PermissionUtil";
 
@@ -176,6 +177,7 @@ const PricingDetails = () => {
                 </TextField>
               </Grid>
               <Grid item xs={12} sm={4} textAlign="right">
+                <RepairFees />
                 {canPerform("Add New") && (
                   <Button variant="contained" onClick={() => onAction("Add New", {})}>Add New</Button>
                 )}

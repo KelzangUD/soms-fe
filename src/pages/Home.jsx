@@ -3,7 +3,8 @@ import Nav from "../layout/dashboard/Nav";
 import SideNav from "../layout/dashboard/SideNav";
 import Footer from "../layout/Footer";
 import { Box, Paper, Stack } from "@mui/material";
-import { Routes, Route } from "react-router-dom";
+import { canOpenModule } from "../util/PermissionUtil";
+import { Routes, Route, Navigate } from "react-router-dom";
 import Profile from "./home/Profile";
 import Dashboard from "./home/Dashboard";
 import WorkStructures from "./home/WorkStructures";
@@ -55,8 +56,8 @@ const Home = () => {
               <Route path="/work-structures/*" element={<WorkStructures />} />
               <Route path="/employee/*" element={<Employee />} />
               <Route path="/pos-management/*" element={<POSManagement />} />
-              <Route path="/collections/*" element={<Collections />} />
-              <Route path="/purchase/*" element={<Purchase />} />
+              <Route path="/collections/*" element={canOpenModule("Collections") ? <Collections /> : <Navigate replace to="/home/dashboard" />} />
+              <Route path="/purchase/*" element={canOpenModule("Purchase") ? <Purchase /> : <Navigate replace to="/home/dashboard" />} />
               <Route path="/inventory/*" element={<Inventory />} />
               <Route path="/reports/*" element={<Reports />} />
               <Route path="/ebs-reports/*" element={<EBSReports />} />
