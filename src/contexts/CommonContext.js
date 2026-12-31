@@ -284,16 +284,22 @@ export const CommonProvider = ({ children }) => {
     }
   };
   const validateSerialNumberWithLocator = async (serialNo, itemCode) => {
+    const query = new URLSearchParams({
+      StoreName: userDetails?.regionName ?? "",
+      SubInventoryID: userDetails?.subInventory ?? "",
+      LocatorID: userDetails?.locator ?? "",
+      SerialNo: serialNo ?? "",
+      itemCode: itemCode ?? "",
+    });
     const res = await Route(
       "GET",
-      `/Common/validateSerialNumberWithLocator?StoreName=${userDetails?.regionName}&SubInventoryID=${userDetails?.subInventory}&LocatorID=${userDetails?.locator}&SerialNo=${serialNo}&itemCode=${itemCode}`,
+      `/Common/validateSerialNumberWithLocator?${query.toString()}`,
       null,
       null,
       null
     );
-    if (res?.status === 200) {
-      return res?.data;
-    }
+    if (res?.status === 200 && res?.data === "True") return "True";
+    return res?.response?.data || "Serial validation failed. Check the serial number and item.";
   };
   const fetchLocatorName = async (storeName) => {
     const res = await Route(

@@ -227,10 +227,11 @@ const UpdateTransferOrder = ({
       setShowNofication(true);
     } else {
       const validation = await validateSerialNumberWithLocator(
-        transferOrderItemDTOList?.item_Serial_Number
+        transferOrderItemDTOList?.item_Serial_Number,
+        transferOrderItemDTOList?.item_Number
       );
-      if (validation === "False") {
-        setNotificationMsg("Please Valid Serial Number");
+      if (validation !== "True") {
+        setNotificationMsg(validation === "False" ? "Serial number does not match the selected item or is not on hand at this location." : validation);
         setSeverity("info");
         setShowNofication(true);
       } else {
