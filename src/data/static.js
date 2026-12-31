@@ -1,4 +1,8 @@
-import { IconButton } from "@mui/material";
+import { Chip, IconButton, Tooltip } from "@mui/material";
+import BookingStockStatus from "../ui/BookingStockStatus";
+import UndoIcon from "@mui/icons-material/Undo";
+import CopyIcon from "@mui/icons-material/ContentCopy";
+import DeleteIcon from "@mui/icons-material/Delete";
 import EditIcon from "@mui/icons-material/Edit";
 
 // ==================== Sales Report-All Headers =================================
@@ -19,6 +23,26 @@ export const sales_report_all_columns = (isMdUp) => {
         params?.row?.isTitle ? null : params?.row?.sales_type || "---",
     },
     {
+      field: "customer_CID",
+      headerName: "Customer CID No.",
+      flex: isMdUp ? 1.3 : undefined,
+      width: isMdUp ? undefined : 150,
+      valueGetter: (params) =>
+        params?.row?.isTitle || params?.row?.isSubTitle
+          ? null
+          : params?.row?.customer_CID || "—",
+    },
+    {
+      field: "phone_Number",
+      headerName: "Phone Number",
+      flex: isMdUp ? 1.2 : undefined,
+      width: isMdUp ? undefined : 140,
+      valueGetter: (params) =>
+        params?.row?.isTitle || params?.row?.isSubTitle
+          ? null
+          : params?.row?.phone_Number || "—",
+    },
+    {
       field: "item_code",
       headerName: "Item Code",
       flex: isMdUp ? 1.5 : undefined,
@@ -34,38 +58,20 @@ export const sales_report_all_columns = (isMdUp) => {
         params?.row?.isTitle ? null : params?.row?.item_description || "---",
     },
     {
+      field: "serial_number",
+      headerName: "Serial No.",
+      flex: isMdUp ? 1.5 : undefined,
+      width: isMdUp ? undefined : 160,
+      valueGetter: (params) =>
+        params?.row?.isTitle ? null : params?.row?.serial_number || "—",
+    },
+    {
       field: "gross_amount",
-      headerName: "Gross Amount",
+      headerName: "Revenue Amount",
       flex: isMdUp ? 1 : undefined,
       width: isMdUp ? undefined : 140,
       valueGetter: (params) =>
         params?.row?.isTitle ? null : params?.row?.gross_amount || "---",
-    },
-    {
-      field: "discount_Value",
-      headerName: "Discount/Commission",
-      flex: isMdUp ? 1.5 : undefined,
-      width: isMdUp ? undefined : 190,
-      valueGetter: (params) =>
-        params?.row?.isTitle ? null : params?.row?.discount_Value || "---",
-    },
-    {
-      field: "additional_Discount",
-      headerName: "Add. Dis",
-      flex: isMdUp ? 1.5 : undefined,
-      width: isMdUp ? undefined : 100,
-      valueGetter: (params) =>
-        params?.row?.isTitle ? null : params?.row?.additional_Discount || "---",
-    },
-    {
-      field: "line_Discount_Amount",
-      headerName: "Lots of Sale Dis",
-      flex: isMdUp ? 1.5 : undefined,
-      width: isMdUp ? undefined : 150,
-      valueGetter: (params) =>
-        params?.row?.isTitle
-          ? null
-          : params?.row?.line_Discount_Amount || "---",
     },
     {
       field: "tds_Amount",
@@ -85,11 +91,35 @@ export const sales_report_all_columns = (isMdUp) => {
     },
     {
       field: "net_amount",
-      headerName: "Net Amount",
+      headerName: "Receivable Amount",
       flex: isMdUp ? 1.2 : undefined,
       width: isMdUp ? undefined : 180,
       valueGetter: (params) =>
         params?.row?.isTitle ? null : params?.row?.net_amount || "---",
+    },
+    {
+      field: "sales_return_pos_no",
+      headerName: "Return POS No.",
+      flex: isMdUp ? 1.5 : undefined,
+      width: isMdUp ? undefined : 160,
+      valueGetter: (params) =>
+        params?.row?.isTitle ? null : params?.row?.sales_return_pos_no || "—",
+    },
+    {
+      field: "sales_return_date",
+      headerName: "Return Date",
+      flex: isMdUp ? 1.2 : undefined,
+      width: isMdUp ? undefined : 130,
+      valueGetter: (params) =>
+        params?.row?.isTitle ? null : params?.row?.sales_return_date || "—",
+    },
+    {
+      field: "return_remarks",
+      headerName: "Return Remarks",
+      flex: isMdUp ? 1.6 : undefined,
+      width: isMdUp ? undefined : 180,
+      valueGetter: (params) =>
+        params?.row?.isTitle ? null : params?.row?.return_remarks || "—",
     },
   ];
 };
@@ -198,12 +228,6 @@ export const on_hand_report_columns = (isMdUp) => {
       width: isMdUp ? undefined : 120,
     },
     {
-      field: "imei_number",
-      headerName: "IMEI No",
-      flex: isMdUp ? 1.5 : undefined,
-      width: isMdUp ? undefined : 150,
-    },
-    {
       field: "sub_inventory_id",
       headerName: "Sub-Inventory",
       flex: isMdUp ? 1.5 : undefined,
@@ -215,11 +239,18 @@ export const on_hand_report_columns = (isMdUp) => {
       flex: isMdUp ? 2 : undefined,
       width: isMdUp ? undefined : 160,
     },
+    {
+      field: "booking_status",
+      headerName: "Booking Status",
+      flex: isMdUp ? 1.2 : undefined,
+      width: isMdUp ? undefined : 120,
+      renderCell: ({ value }) => <BookingStockStatus status={value} />,
+    },
   ];
 };
 
 // ===================== All Item Report Headers ===============================
-export const all_item_columns = (isMdUp, editHandle) => {
+export const all_item_columns = (isMdUp, onAction, canPerform) => {
   return [
     {
       field: "sl",
@@ -247,7 +278,8 @@ export const all_item_columns = (isMdUp, editHandle) => {
     },
     {
       field: "mrp",
-      headerName: "MRP",
+      headerName: "MOP",
+      type: "number",
       flex: isMdUp ? 2 : undefined,
       width: isMdUp ? undefined : 160,
     },
@@ -258,24 +290,48 @@ export const all_item_columns = (isMdUp, editHandle) => {
       width: isMdUp ? undefined : 260,
     },
     {
-      field: "action",
-      headerName: "Action",
-      flex: isMdUp ? 0.9 : undefined,
-      width: isMdUp ? undefined : 120,
-      renderCell: (params) => (
-        <>
-          <IconButton
-            aria-label="print"
-            size="small"
-            color="primary"
-            onClick={() => editHandle(params)}
-          >
-            <EditIcon fontSize="inherit" />
-          </IconButton>
-        </>
+      field: "variant_code",
+      headerName: "Variant Code",
+      width: 145,
+    },
+    {
+      field: "status",
+      headerName: "Status",
+      width: 115,
+      renderCell: ({ value }) => (
+        <Chip size="small" label={value} color={value === "Active" ? "success" : "error"} />
       ),
     },
-  ];
+    {
+      field: "action",
+      headerName: "Actions",
+      width: 155,
+      renderCell: ({ row }) => [
+        ["Edit", EditIcon],
+        ["Copy", CopyIcon],
+        row.status === "In_Active" ? ["Activate", UndoIcon] : ["Delete", DeleteIcon],
+      ].filter(([label]) => canPerform(label)).map(([label, Icon]) => (
+        <Tooltip key={label} title={label} describeChild>
+          <span>
+            <IconButton
+              aria-label={label}
+              size="small"
+              color={label === "Delete" ? "error" : label === "Activate" ? "success" : "primary"}
+              disabled={row.status === "In_Active" && (label === "Edit" || label === "Copy")}
+              onClick={() => onAction(label, row)}
+            >
+              <Icon fontSize="inherit" />
+            </IconButton>
+          </span>
+        </Tooltip>
+      )),
+    },
+  ].filter(column => column.field !== "action" || ["Copy", "Edit", "Delete"].some(canPerform))
+    .map((column) => ({
+    ...column,
+    minWidth: column.width || (column.field === "description" ? 180 : 75),
+    sortable: !["sl", "action"].includes(column.field),
+  }));
 };
 
 // ===================== SAP Transfer Headers ===============================

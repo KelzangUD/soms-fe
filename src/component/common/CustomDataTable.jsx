@@ -20,6 +20,7 @@ const CustomDataTable = ({
   checkboxSelection = false,
   onRowSelectionModelChange,
   pageSize = 10,
+  serverOptions,
 }) => {
   return (
     <>
@@ -40,6 +41,7 @@ const CustomDataTable = ({
         disableColumnFilter
         disableColumnSelector
         treeData
+        {...serverOptions}
         getRowClassName={(params) => {
           if (params.row.isTitle) return "title-row";
           if (params.row.isSubTitle) return "subtitle-row";

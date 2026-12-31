@@ -61,8 +61,6 @@ const Requisitions = () => {
   });
   // const fetchItemsList = async () => {
   //   const res = await Route("GET", `/Common/FetchAllItems`, null, null, null);
-  //   console.log(res);
-  //   console.log(res?.data);
   //   if (res?.status === 200) {
   //     setItemsList(res?.data);
   //   }

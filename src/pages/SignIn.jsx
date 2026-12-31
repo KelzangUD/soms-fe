@@ -38,6 +38,7 @@ const SignIn = () => {
     setFormData({ ...formData, [e.target.name]: e.target.value });
   };
   const fetchUserDetails = async (username) => {
+    localStorage.removeItem("userDetails");
     const res = await Route(
       "GET",
       `/Common/fetchUserDtls?userId=${username}`,
@@ -45,8 +46,9 @@ const SignIn = () => {
       null,
       null
     );
-    if (res?.status === 200) {
-      localStorage.setItem("userDetails", JSON.stringify(res?.data));
+    if (res?.status === 200 && res.data?.roleName) {
+      localStorage.setItem("userDetails", JSON.stringify(res.data));
+      return true;
     }
   };
 
@@ -63,14 +65,10 @@ const SignIn = () => {
         formData,
         null
       );
-      console.log("res", res)
       if (res?.status === 200) {
         const decoded = jwtDecode(res?.data?.access_token);
 
-        console.log("decoded roles", decoded?.roles[1] );
         if (decoded) {
-          console.log("token", res?.data?.access_token);
-          console.log("username", formData?.username);
           const response = await Route(
             "GET",
             `/UserDtls/Module?role=${decoded?.roles[1]}&userId=${formData?.username}`,
@@ -78,9 +76,13 @@ const SignIn = () => {
             null,
             null
           );
-          console.log("response", response)
           if (response?.status === 200) {
-            fetchUserDetails(formData?.username);
+            if (!(await fetchUserDetails(formData?.username))) {
+              setMessage("Could not load your role. Please sign in again.");
+              setSeverity("error");
+              setOpen(true);
+              return;
+            }
             localStorage.setItem("username", formData?.username);
             localStorage.setItem("access_token", res?.data?.access_token);
             localStorage.setItem("refresh_token", res?.data?.refresh_token);

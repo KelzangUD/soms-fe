@@ -4,11 +4,13 @@ import SettingsIcon from "@mui/icons-material/Settings";
 import ManageAccountsIcon from "@mui/icons-material/ManageAccounts";
 import PeopleIcon from "@mui/icons-material/People";
 import PointOfSaleIcon from "@mui/icons-material/PointOfSale";
+import PriceChangeIcon from "@mui/icons-material/PriceChange";
 import CollectionsIcon from "@mui/icons-material/Collections";
 import AssessmentIcon from "@mui/icons-material/Assessment";
 import DescriptionIcon from "@mui/icons-material/Description";
 import InventoryIcon from "@mui/icons-material/Inventory";
 import ShoppingCartIcon from "@mui/icons-material/ShoppingCart";
+import BuildIcon from "@mui/icons-material/Build";
 
 export const MenuItems = [
   {
@@ -119,11 +121,20 @@ export const MenuItems = [
         page: "EMI Organization",
         route: "pos-management/emi-organization",
       },
-      {
-        page: "Pricing Details",
-        route: "pos-management/pricing-details",
-      },
     ],
+  },
+  {
+    module: "Price Setting",
+    icon: <PriceChangeIcon fontSize="small" sx={{ color: "#eee" }} />,
+    nestedItems: [
+      { page: "Pricing Details", route: "pos-management/pricing-details" },
+    ],
+  },
+  {
+    module: "Booking",
+    icon: <ShoppingCartIcon fontSize="small" sx={{ color: "#eee" }} />,
+    route: "/home/booking",
+    nestedItems: [{ page: "Booking Details", route: "booking/booking-details" }],
   },
   {
     module: "Collections",
@@ -240,6 +251,43 @@ export const MenuItems = [
     ],
   },
   {
+    module: "Warranty Management",
+    icon: (
+      <BuildIcon
+        fontSize="small"
+        sx={{
+          color: "#eee",
+        }}
+      />
+    ),
+    nestedItems: [
+      {
+        page: "Warranty Report",
+        route: "warranty-management/warranty-report",
+      },
+      {
+        page: "Warranty Replacement Requests",
+        route: "warranty-management/warranty-replacement-requests",
+      },
+      {
+        page: "Warranty Replacement Approval",
+        route: "warranty-management/warranty-replacement-approval",
+      },
+      {
+        page: "Replacement Fulfillment",
+        route: "warranty-management/replacement-fulfillment",
+      },
+      {
+        page: "Warranty Replacement History",
+        route: "warranty-management/warranty-replacement-history",
+      },
+      {
+        page: "Retail Repair Report",
+        route: "warranty-management/retail-repair-report",
+      },
+    ],
+  },
+  {
     module: "Reports",
     icon: (
       <AssessmentIcon
@@ -306,10 +354,6 @@ export const MenuItems = [
       {
         page: "Transfer Order Report",
         route: "reports/transfer-order-report",
-      },
-      {
-        page: "Samsung Warranty Report",
-        route: "reports/samsung-warranty-report",
       },
       {
         page: "Employee EMI Report",

@@ -12,6 +12,11 @@ import {
 import DeleteIcon from "@mui/icons-material/Delete";
 import ImageIcon from "@mui/icons-material/Image";
 
+const formatAmount = (value) => {
+  const amount = Number(value);
+  return Number.isFinite(amount) ? amount.toFixed(2) : "0.00";
+};
+
 const PaymentDetailsTable = ({ paymentLines, deletePaymentItemHandle}) => {
   return (
     <>
@@ -33,7 +38,7 @@ const PaymentDetailsTable = ({ paymentLines, deletePaymentItemHandle}) => {
             {paymentLines?.length > 0 &&
               paymentLines?.map((item, index) => (
                 <TableRow key={index}>
-                  <TableCell>{item?.paymentAmount}</TableCell>
+                  <TableCell>{formatAmount(item?.paymentAmount)}</TableCell>
                   <TableCell>{item?.paymentTypeName}</TableCell>
                   <TableCell>{item?.bankItem?.bankName}</TableCell>
                   <TableCell>{item?.chequeNumber}</TableCell>

@@ -665,7 +665,7 @@ const AddLineItem = ({
                 <Grid item xs={12} md={3}>
                   {userDetails?.roleName === "Administrator" ||
                   userDetails?.roleName === "Regional Manager" ||
-                  userDetails?.roleName === "General Manager" ? (
+                  ["General Manager", "Marketing Officer"].includes(userDetails?.roleName) ? (
                     <Autocomplete
                       disablePortal
                       options={subInventory?.map((item) => ({
@@ -690,7 +690,7 @@ const AddLineItem = ({
                 <Grid item xs={12} md={3}>
                   {userDetails?.roleName === "Administrator" ||
                   userDetails?.roleName === "Regional Manager" ||
-                  userDetails?.roleName === "General Manager" ? (
+                  ["General Manager", "Marketing Officer"].includes(userDetails?.roleName) ? (
                     <Autocomplete
                       disablePortal
                       options={locators?.map((item) => ({

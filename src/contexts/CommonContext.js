@@ -19,7 +19,6 @@ export const CommonProvider = ({ children }) => {
   const [paymentOptions, setPaymentOptions] = useState([]);
   const [bankAccountNames, setBankAccountNames] = useState([]);
   const [requisitionType, setRequisitionType] = useState([]);
-  const [requisitionItems, setRequisitionItems] = useState([]);
   const [transferType, setTransferType] = useState([]);
   const [modeOfTransport, setModeOfTransport] = useState([]);
   const [fromSubInventory, setFromSubInventory] = useState([]);
@@ -60,7 +59,6 @@ export const CommonProvider = ({ children }) => {
   //Added by Tula Ram 
   const fetchEmiType = async () => {
     const res = await Route("GET", "/Common/getEMIType", null, null, null);
-    console.log(res);
     if (res?.status === 200) {
       setEmiType(res?.data);
     }
@@ -147,12 +145,6 @@ export const CommonProvider = ({ children }) => {
     );
     if (res?.status === 200) {
       setRequisitionType(res?.data);
-    }
-  };
-  const fetchRequisitionItem = async () => {
-    const res = await Route("GET", "/Common/RequisitionItem", null, null, null);
-    if (res?.status === 200) {
-      setRequisitionItems(res?.data);
     }
   };
   const fetchTransferType = async () => {
@@ -285,21 +277,34 @@ export const CommonProvider = ({ children }) => {
   };
   const validateSerialNumberWithLocator = async (serialNo, itemCode) => {
     const query = new URLSearchParams({
-      StoreName: userDetails?.regionName ?? "",
-      SubInventoryID: userDetails?.subInventory ?? "",
-      LocatorID: userDetails?.locator ?? "",
-      SerialNo: serialNo ?? "",
-      itemCode: itemCode ?? "",
+      StoreName: userDetails?.regionName,
+      SubInventoryID: userDetails?.subInventory,
+      LocatorID: userDetails?.locator,
+      SerialNo: serialNo,
+      itemCode,
     });
     const res = await Route(
       "GET",
-      `/Common/validateSerialNumberWithLocator?${query.toString()}`,
+      `/Common/validateSerialNumberWithLocator?${query}`,
       null,
       null,
-      null
+      null,
+      "application/json",
+      undefined,
+      { redirectOnForbidden: false }
     );
-    if (res?.status === 200 && res?.data === "True") return "True";
-    return res?.response?.data || "Serial validation failed. Check the serial number and item.";
+    const response = res?.response ?? res;
+    if (response?.status === 200) return { valid: true };
+
+    const data = response?.data;
+    const message = [
+      data?.response, data?.responseText, data?.message, data?.responseMessage,
+      data?.detail, data?.error, data,
+    ].find((value) => typeof value === "string" && value.trim());
+    return {
+      valid: false,
+      message: message || "Could not validate the serial number. Check it and try again.",
+    };
   };
   const fetchLocatorName = async (storeName) => {
     const res = await Route(
@@ -322,7 +327,6 @@ export const CommonProvider = ({ children }) => {
       null
     );
     if (res?.status === 200) {
-      console.log(res);
       setValuePlusPlan(res?.data);
     }
   };
@@ -340,7 +344,6 @@ export const CommonProvider = ({ children }) => {
     fetchServiceType();
     fetchPaymentOptions();
     fetchRequisitionType();
-    fetchRequisitionItem();
     fetchTransferType();
     fetchModeOfTransport();
     fetchFromSubInventory();
@@ -371,7 +374,6 @@ export const CommonProvider = ({ children }) => {
         fetchBankAccountName,
         bankAccountNames,
         requisitionType,
-        requisitionItems,
         transferType,
         modeOfTransport,
         fromSubInventory,

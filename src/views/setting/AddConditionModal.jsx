@@ -48,7 +48,6 @@ const AddConditionModal = ({
   };
 
   const fetchHierarchyLevel = async (e) => {
-    console.log(e);
     const res = await Route(
       "GET",
       `/Common/FetchHierarchyLevel/${e}`,
@@ -56,7 +55,6 @@ const AddConditionModal = ({
       null,
       null
     );
-    console.log(res);
     if (res?.status === 200) {
       setHierarchyLevelList(res?.data);
     }

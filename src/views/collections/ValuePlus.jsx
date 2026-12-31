@@ -77,7 +77,6 @@ const ValuePlus = () => {
     }));
   };
   const amountHandle = (e) => {
-    console.log(e?.target?.value);
     setDetails((prev) => ({
       ...prev,
       paymentAmount: e?.target?.value,
@@ -86,7 +85,6 @@ const ValuePlus = () => {
     }));
   };
   const paymentTypeHandle = (e) => {
-    console.log(e?.target);
     setDetails((prev) => ({
       ...prev,
       paymentType: e?.target?.value?.id,
@@ -212,17 +210,15 @@ const ValuePlus = () => {
         status: "",
       },
     };
-    console.log(data);
     setIsLoading(true);
     try {
       const res = await Route(
         "POST",
         "/Api/CRM/update_payment",
-        null,
+        access_token,
         data,
         null
       );
-      // console.log(res);
       if (res?.data?.Status === "Posted") {
         setResponseData(res?.data);
         setSeverity("success");

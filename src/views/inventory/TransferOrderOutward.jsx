@@ -1,16 +1,18 @@
 import React, { useState, useEffect } from "react";
-import { Box, Grid, Button, IconButton, FormControl } from "@mui/material";
+import { Box, Grid, IconButton, Button, FormControl } from "@mui/material";
 import VisibilityIcon from "@mui/icons-material/Visibility";
+import EditIcon from "@mui/icons-material/Edit";
 import { AdapterDayjs } from "@mui/x-date-pickers/AdapterDayjs";
 import { LocalizationProvider } from "@mui/x-date-pickers/LocalizationProvider";
 import { DatePicker } from "@mui/x-date-pickers/DatePicker";
+import dayjs from "dayjs";
 import ViewTransferOrder from "./ViewTransferOrder";
+import UpdateTransferOrder from "./UpdateTransferOrder";
 import { RenderStatus, LoaderDialog, Notification } from "../../ui/index";
 import { CustomDataTable } from "../../component/common/index";
-import dayjs from "dayjs";
-import { dateFormatterTwo } from "../../util/CommonUtil";
 import Route from "../../routes/Route";
 import { useCommon } from "../../contexts/CommonContext";
+import { dateFormatterTwo } from "../../util/CommonUtil";
 
 const TransferOrderOutward = () => {
   const empID = localStorage.getItem("username");
@@ -19,6 +21,7 @@ const TransferOrderOutward = () => {
   const [transferOrderList, setTransferOrderList] = useState([]);
   const [transferOrderDetails, setTransferOrderDetails] = useState({});
   const [view, setView] = useState(false);
+  const [edit, setEdit] = useState(false);
   const [params, setParams] = useState({
     fromDate: dateFormatterTwo(new Date()),
     toDate: dateFormatterTwo(new Date()),
@@ -28,8 +31,7 @@ const TransferOrderOutward = () => {
   const [severity, setSeverity] = useState("info");
   const [isLoading, setIsLoading] = useState(false);
 
-  const fetchViewTransferOrderDetails = async (transferOrderNo) => {
-    setIsLoading(true);
+  const fetchTransferOrderDetails = async (transferOrderNo, action) => {
     try {
       const res = await Route(
         "GET",
@@ -40,18 +42,20 @@ const TransferOrderOutward = () => {
       );
       if (res?.status === 200) {
         setTransferOrderDetails(res?.data);
-        setView(true);
+        if (action === "edit") setEdit(true);
+        else setView(true);
       }
     } catch (err) {
       setNotificationMsg("Failed To Fetch Sales All Report");
       setSeverity("error");
       setShowNotification(true);
-    } finally {
-      setIsLoading(false);
     }
   };
   const viewHandle = (params) => {
-    fetchViewTransferOrderDetails(params?.row?.transfer_order_no);
+    fetchTransferOrderDetails(params?.row?.transfer_order_no, "view");
+  };
+  const editHandle = (params) => {
+    fetchTransferOrderDetails(params?.row?.transfer_order_no, "edit");
   };
   const transfer_order_columns = [
     {
@@ -98,6 +102,16 @@ const TransferOrderOutward = () => {
       width: isMdUp ? undefined : 100,
       renderCell: (params) => (
         <>
+          {params?.row?.status === "In-Transit" && (
+            <IconButton
+              aria-label="edit transfer order"
+              size="small"
+              onClick={() => editHandle(params)}
+              color="success"
+            >
+              <EditIcon fontSize="inherit" />
+            </IconButton>
+          )}
           <IconButton
             aria-label="view"
             size="small"
@@ -111,19 +125,20 @@ const TransferOrderOutward = () => {
     },
   ];
 
-  const fetchTransferOrderOutward = async () => {
-    setIsLoading(true);
+  const fetchTransferOrderOutward = async (showLoader = true) => {
+    if (showLoader) setIsLoading(true);
     try {
       const res = await Route(
         "GET",
-        `/transferOrder/viewTransferOrderOutwardListWithDate?empID=${empID}&fromDate=${params?.fromDate}&toDate=${params?.toDate}`,
+        `/transferOrder/viewTransferOrderOutwardList/${empID}`,
         access_token,
         null,
         null
       );
       if (res?.status === 200) {
-        setTransferOrderList(
-          res?.data?.map((item, index) => ({
+        const fromDate = params.fromDate;
+        const toDate = params.toDate;
+        const rows = (res?.data || []).map((item, index) => ({
             id: index,
             sl: index + 1,
             transfer_order_no: item?.transfer_Order_Number,
@@ -131,34 +146,41 @@ const TransferOrderOutward = () => {
             transfer_to_code: item?.transfer_To_Name,
             posted_date: item?.stringTransferDate,
             status: item?.status,
-          }))
-        );
+          }));
+        setTransferOrderList(rows.filter((row) => {
+          const postedDate = row.posted_date || "";
+          const dateParts = postedDate.split("-");
+          const normalizedDate = dateParts.length === 3 && dateParts[0].length === 2
+            ? `${dateParts[2]}-${dateParts[1]}-${dateParts[0]}`
+            : postedDate;
+          return normalizedDate >= fromDate && normalizedDate <= toDate;
+        }));
       }
     } catch (err) {
       setNotificationMsg("Failed To Fetch Sales All Report");
       setSeverity("error");
       setShowNotification(true);
     } finally {
-      setIsLoading(false);
+      if (showLoader) setIsLoading(false);
     }
   };
   useEffect(() => {
     fetchTransferOrderOutward();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-  const fromDateHandle = (e) => {
-    setParams((prev) => ({
-      ...prev,
-      fromDate: dateFormatterTwo(e?.$d),
-    }));
+  const fromDateHandle = (value) => {
+    if (!value?.isValid?.()) return;
+    setParams((prev) => ({ ...prev, fromDate: dateFormatterTwo(value.toDate()) }));
   };
-  const toDateHandle = (e) => {
-    setParams((prev) => ({
-      ...prev,
-      toDate: dateFormatterTwo(e?.$d),
-    }));
+  const toDateHandle = (value) => {
+    if (!value?.isValid?.()) return;
+    setParams((prev) => ({ ...prev, toDate: dateFormatterTwo(value.toDate()) }));
   };
-
+  const updateSuccessHandle = (message) => {
+    setNotificationMsg(message);
+    setSeverity("success");
+    setShowNotification(true);
+  };
   return (
     <>
       <Box sx={{ flexGrow: 1 }}>
@@ -170,45 +192,34 @@ const TransferOrderOutward = () => {
           >
             <Box sx={{ width: "100%" }}>
               <Grid container spacing={2} alignItems="center">
-                <Grid
-                  item
-                  container
-                  xs={12}
-                  spacing={2}
-                  sx={{ display: "flex", justifyContent: "space-between" }}
-                >
-                  <Grid item container spacing={1} alignItems="center">
-                    <Grid item xs={4} md={2}>
-                      <FormControl>
-                        <LocalizationProvider dateAdapter={AdapterDayjs}>
-                          <DatePicker
-                            label="From*"
-                            onChange={fromDateHandle}
-                            value={dayjs(params?.fromDate)}
-                          />
-                        </LocalizationProvider>
-                      </FormControl>
-                    </Grid>
-                    <Grid item xs={4} md={2}>
-                      <FormControl>
-                        <LocalizationProvider dateAdapter={AdapterDayjs}>
-                          <DatePicker
-                            label="To*"
-                            onChange={toDateHandle}
-                            value={dayjs(params?.toDate)}
-                            minDate={dayjs(params?.fromDate)}
-                          />
-                        </LocalizationProvider>
-                      </FormControl>
-                    </Grid>
-                    <Grid item xs={2}>
-                      <Button
-                        variant="contained"
-                        onClick={fetchTransferOrderOutward}
-                      >
-                        Search
-                      </Button>
-                    </Grid>
+                <Grid item container xs={12} spacing={1} alignItems="center">
+                  <Grid item xs={4} md={2}>
+                    <FormControl fullWidth>
+                      <LocalizationProvider dateAdapter={AdapterDayjs}>
+                        <DatePicker
+                          label="From*"
+                          value={dayjs(params.fromDate)}
+                          onChange={fromDateHandle}
+                        />
+                      </LocalizationProvider>
+                    </FormControl>
+                  </Grid>
+                  <Grid item xs={4} md={2}>
+                    <FormControl fullWidth>
+                      <LocalizationProvider dateAdapter={AdapterDayjs}>
+                        <DatePicker
+                          label="To*"
+                          value={dayjs(params.toDate)}
+                          minDate={dayjs(params.fromDate)}
+                          onChange={toDateHandle}
+                        />
+                      </LocalizationProvider>
+                    </FormControl>
+                  </Grid>
+                  <Grid item xs={2}>
+                    <Button variant="contained" onClick={fetchTransferOrderOutward}>
+                      Search
+                    </Button>
                   </Grid>
                 </Grid>
                 <Grid item container alignItems="center" xs={12}>
@@ -229,6 +240,16 @@ const TransferOrderOutward = () => {
           transferOrderDetails={transferOrderDetails}
         />
       )}
+      {edit && (
+        <UpdateTransferOrder
+          open={edit}
+          setOpen={setEdit}
+          fetchTransferOrderList={() => fetchTransferOrderOutward(false)}
+          transferOrderDetails={transferOrderDetails}
+          destinationOnly
+          onUpdateSuccess={updateSuccessHandle}
+        />
+      )}
       {showNotification && (
         <Notification
           open={showNotification}
@@ -243,3 +264,4 @@ const TransferOrderOutward = () => {
 };
 
 export default TransferOrderOutward;
+

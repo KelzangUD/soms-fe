@@ -318,7 +318,7 @@ const BankCollection = () => {
                       )}
                       disabled={
                         userDetails?.roleName === "Administrator" ||
-                        userDetails?.roleName === "General Manager" ||
+                        ["General Manager", "Marketing Officer"].includes(userDetails?.roleName) ||
                         userDetails?.roleName === "Regional Manager" ||
                         userDetails?.roleName === "Regional Accountant"
                           ? false

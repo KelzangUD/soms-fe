@@ -13,6 +13,7 @@ import {
   TableRow,
 } from "@mui/material";
 import Route from "../../routes/Route";
+import { permissionColumns } from "./permissionColumns";
 
 const PermissionAccess = ({
   permission,
@@ -21,6 +22,7 @@ const PermissionAccess = ({
   type,
 }) => {
   const [permissionList, setPermissionList] = useState([]);
+  const columns = permissionColumns(permissionList);
   const [moduleList, setModuleList] = useState([]);
   const [access, setAccess] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -148,21 +150,9 @@ const PermissionAccess = ({
                   <TableCell sx={{ fontWeight: "800" }}>
                     Module Permission
                   </TableCell>
-                  <TableCell align="right" sx={{ fontWeight: "800" }}>
-                    View
-                  </TableCell>
-                  <TableCell align="right" sx={{ fontWeight: "800" }}>
-                    Create
-                  </TableCell>
-                  <TableCell align="right" sx={{ fontWeight: "800" }}>
-                    Update
-                  </TableCell>
-                  <TableCell align="right" sx={{ fontWeight: "800" }}>
-                    Import
-                  </TableCell>
-                  <TableCell align="right" sx={{ fontWeight: "800" }}>
-                    Export
-                  </TableCell>
+                  {columns.map(name => (
+                    <TableCell key={name} align="right" sx={{ fontWeight: "800" }}>{name}</TableCell>
+                  ))}
                 </TableRow>
               </TableHead>
               <TableBody>
@@ -187,7 +177,7 @@ const PermissionAccess = ({
                           </TableCell>
 
                           {/* Render checkboxes for each permission type */}
-                          {["View", "Create", "Update", "Import", "Export"].map(
+                          {columns.map(
                             (perm) => {
                               const permission = permissions.find(
                                 (p) => p.permission_name === perm
@@ -205,7 +195,7 @@ const PermissionAccess = ({
                                         permission?.user_permission_id
                                       )
                                     }
-                                    disabled={disabled}
+                                    disabled={disabled || !permission}
                                   />
                                 </TableCell>
                               );

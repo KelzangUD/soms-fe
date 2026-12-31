@@ -8,6 +8,8 @@ const Route = async (
   data,
   id,
   contentType = "application/json",
+  responseType,
+  { redirectOnForbidden = true } = {},
 ) => {
   const headers = {
     "Content-Type": contentType,
@@ -19,6 +21,7 @@ const Route = async (
   const requestOptions = {
     method,
     headers,
+    ...(responseType && { responseType }),
   };
   // Handle JSON or FormData content types
   if (contentType === "application/json") {
@@ -41,7 +44,7 @@ const Route = async (
       return response;
     }
   } catch (error) {
-    if (error?.response?.status === 403) {
+    if (redirectOnForbidden && error?.response?.status === 403) {
       window?.location?.replace("/");
       return;
     } else {

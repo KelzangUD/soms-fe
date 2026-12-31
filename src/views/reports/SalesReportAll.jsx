@@ -18,13 +18,58 @@ import { LoaderDialog, Notification } from "../../ui/index";
 import { CustomDataTable, PrintSection } from "../../component/common/index";
 import Route from "../../routes/Route";
 import { sales_report_all_columns } from "../../data/static";
-import { exportToExcel } from "react-json-to-excel";
+import * as XLSX from "xlsx";
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
 import { useReactToPrint } from "react-to-print";
 import { dateFormatterTwo } from "../../util/CommonUtil";
 import { useCommon } from "../../contexts/CommonContext";
 import { v4 as uuidv4 } from "uuid";
+import ReportScopePicker, { useReportScope } from "./ReportScopePicker";
+
+const defaultFilters = (user) => ({
+  extension: user?.regionName,
+  fromDate: dateFormatterTwo(new Date()),
+  toDate: dateFormatterTwo(new Date()),
+  itemNo: "", itemNoLabel: "ALL", fieldAssistant: "", fieldAssistantLabel: "ALL",
+  reportType: 0, roleId: user?.roleId, saleType: 1, revenueHead: "ALL",
+});
+
+const excelAmount = (value) => {
+  if (value == null || String(value).trim() === "") return "";
+  const amount = Number(value);
+  return Number.isFinite(amount) ? amount : "";
+};
+
+// Give every row the full schema, including the section title that starts the sheet.
+const toSalesExcelRow = (row) => ({
+  "Sl. No": row.isTitle ? row.item_code ?? "" : row.sl ?? "",
+  "Posting Date": row.posting_Date ?? "",
+  "Sales Type": row.sales_type ?? "",
+  "Sales Order No.": row.salesOrderNo ?? "",
+  "Return POS No.": row.sales_return_pos_no ?? "",
+  "Return Date": row.sales_return_date ?? "",
+  "Return Remarks": row.return_remarks ?? "",
+  "Region": row.region_Name ?? "",
+  "Store Name": row.store_Name ?? "",
+  "Customer Account Code": row.customer_account_code ?? "",
+  "Item Code": row.isTitle ? "" : row.item_code ?? "",
+  "Revenue Head": row.revenue_head ?? "",
+  "Description": row.isTitle ? "" : row.item_description ?? "",
+  "Serial No.": row.serial_number ?? "",
+  "Revenue Amount": excelAmount(row.gross_amount),
+  "Discount Value": excelAmount(row.discount_Value),
+  "TDS": excelAmount(row.tds_Amount),
+  "GST Amount": excelAmount(row.tax_Amount),
+  "Receivable Amount": excelAmount(row.net_amount),
+  "Payment Mode": row.paymentMode ?? "",
+  "Created By": row.createdBy ?? "",
+  "Customer Name": row.customer_name ?? "",
+  "Customer Number": row.customer_number ?? "",
+  "Customer CID No.": row.customer_CID ?? "",
+  "Phone Number": row.phone_Number ?? "",
+  "Remarks": row.remarks ?? row.status ?? "",
+});
 
 const SalesReportAll = () => {
   const { isMdUp, fetchLocatorName, locatorsNameList } = useCommon();
@@ -37,24 +82,18 @@ const SalesReportAll = () => {
   const [reportsType, setReportsType] = useState([]);
   const [regionsOrExtensions, setRegionsOrExtensions] = useState([]);
   const [itemsList, setItemsList] = useState([]);
-  const [params, setParams] = useState({
-    extension: userDetails?.regionName,
-    fromDate: dateFormatterTwo(new Date()),
-    toDate: dateFormatterTwo(new Date()),
-    itemNo: "",
-    fieldAssistant: "",
-    fieldAssistantLabel: "ALL",
-    reportType: 0,
-    roleId: userDetails?.roleId,
-    saleType: 1,
-  });
+  const [revenueHeads, setRevenueHeads] = useState([]);
+  const [params, setParams] = useState(() => defaultFilters(userDetails));
   const [salesAllReport, setSalesAllReport] = useState([]);
   const [showNotification, setShowNotification] = useState(false);
   const [notificationMsg, setNotificationMsg] = useState("");
   const [severity, setSeverity] = useState("info");
   const [isLoading, setIsLoading] = useState(false);
+  const scope = useReportScope();
+  const mayChooseLocation = ["Administrator", "General Manager", "Marketing Officer",
+    "Regional Manager", "Regional Accountant"].includes(userDetails?.roleName);
   useEffect(() => {
-    fetchLocatorName(params?.extension);
+    if (params.extension) fetchLocatorName(params.extension);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [params?.extension]);
   const fetchSalesType = async () => {
@@ -93,12 +132,29 @@ const SalesReportAll = () => {
       setItemsList(res?.data);
     }
   };
-  const fetchSalesAllReport = async () => {
+  const fetchRevenueHeads = async () => {
+    const res = await Route("GET", "/Common/FetchRevenueCode", access_token, null, null, "application/json", undefined, { redirectOnForbidden: false });
+    if (res?.status === 200) {
+      setRevenueHeads(res.data || []);
+    } else {
+      setNotificationMsg(res?.response?.data?.message || "Failed to fetch revenue heads");
+      setSeverity("error");
+      setShowNotification(true);
+    }
+  };
+  const fetchSalesAllReport = async (filters = params, selectedScope = scope) => {
+    if (selectedScope.isRegional ? !selectedScope.regionId : !filters.extension) return;
     setIsLoading(true);
     try {
+      const query = new URLSearchParams({
+        ...(selectedScope.isRegional ? { regionId: selectedScope.regionId } : { extension: filters.extension }),
+        fromDate: filters.fromDate, toDate: filters.toDate, itemNo: filters.itemNo,
+        fieldAssistant: filters.fieldAssistant, reportType: filters.reportType, roleId: filters.roleId,
+        saleType: filters.saleType, revenueHead: filters.revenueHead,
+      });
       const res = await Route(
         "GET",
-        `/Report/getSalesAllReport?extension=${params?.extension}&fromDate=${params?.fromDate}&toDate=${params?.toDate}&itemNo=${params?.itemNo}&fieldAssistant=${params?.fieldAssistant}&reportType=${params?.reportType}&roleId=${params?.roleId}&saleType=${params?.saleType}`,
+        `/Report/getSalesAllReport?${query}`,
         access_token,
         null,
         null
@@ -115,7 +171,13 @@ const SalesReportAll = () => {
                   sales_type: item?.sales_type,
                   customer_name: item?.customer_name,
                   customer_number: item?.customer_number,
+                  customer_CID: item?.customer_CID,
+                  phone_Number: item?.phone_Number,
                   customer_account_code: item?.inventory_item_Number,
+                  serial_number: item?.serial_number || "—",
+                  sales_return_pos_no: item?.sales_return_pos_no || "—",
+                  sales_return_date: item?.sales_return_date || "—",
+                  return_remarks: item?.return_remarks || "—",
                   salesOrderNo: item?.salesOrderNo,
                   region_Name: item?.region_Name,
                   store_Name: item?.store_Name,
@@ -205,7 +267,13 @@ const SalesReportAll = () => {
                   sales_type: item?.sales_type,
                   customer_name: item?.customer_name,
                   customer_number: item?.customer_number,
+                  customer_CID: item?.customer_CID,
+                  phone_Number: item?.phone_Number,
                   customer_account_code: item?.inventory_item_Number,
+                  serial_number: item?.serial_number || "—",
+                  sales_return_pos_no: item?.sales_return_pos_no || "—",
+                  sales_return_date: item?.sales_return_date || "—",
+                  return_remarks: item?.return_remarks || "—",
                   salesOrderNo: item?.salesOrderNo,
                   region_Name: item?.region_Name,
                   store_Name: item?.store_Name,
@@ -336,7 +404,13 @@ const SalesReportAll = () => {
                   sales_type: item?.sales_type,
                   customer_name: item?.customer_name,
                   customer_number: item?.customer_number,
+                  customer_CID: item?.customer_CID,
+                  phone_Number: item?.phone_Number,
                   customer_account_code: item?.inventory_item_Number,
+                  serial_number: item?.serial_number || "—",
+                  sales_return_pos_no: item?.sales_return_pos_no || "—",
+                  sales_return_date: item?.sales_return_date || "—",
+                  return_remarks: item?.return_remarks || "—",
                   salesOrderNo: item?.salesOrderNo,
                   region_Name: item?.region_Name,
                   store_Name: item?.store_Name,
@@ -427,7 +501,13 @@ const SalesReportAll = () => {
                   sales_type: item?.sales_type,
                   customer_name: item?.customer_name,
                   customer_number: item?.customer_number,
+                  customer_CID: item?.customer_CID,
+                  phone_Number: item?.phone_Number,
                   customer_account_code: item?.inventory_item_Number,
+                  serial_number: item?.serial_number || "—",
+                  sales_return_pos_no: item?.sales_return_pos_no || "—",
+                  sales_return_date: item?.sales_return_date || "—",
+                  return_remarks: item?.return_remarks || "—",
                   salesOrderNo: item?.salesOrderNo,
                   region_Name: item?.region_Name,
                   store_Name: item?.store_Name,
@@ -518,7 +598,13 @@ const SalesReportAll = () => {
                   sales_type: item?.sales_type,
                   customer_name: item?.customer_name,
                   customer_number: item?.customer_number,
+                  customer_CID: item?.customer_CID,
+                  phone_Number: item?.phone_Number,
                   customer_account_code: item?.inventory_item_Number,
+                  serial_number: item?.serial_number || "—",
+                  sales_return_pos_no: item?.sales_return_pos_no || "—",
+                  sales_return_date: item?.sales_return_date || "—",
+                  return_remarks: item?.return_remarks || "—",
                   salesOrderNo: item?.salesOrderNo,
                   region_Name: item?.region_Name,
                   store_Name: item?.store_Name,
@@ -609,7 +695,13 @@ const SalesReportAll = () => {
                   sales_type: item?.sales_type,
                   customer_name: item?.customer_name,
                   customer_number: item?.customer_number,
+                  customer_CID: item?.customer_CID,
+                  phone_Number: item?.phone_Number,
                   customer_account_code: item?.inventory_item_Number,
+                  serial_number: item?.serial_number || "—",
+                  sales_return_pos_no: item?.sales_return_pos_no || "—",
+                  sales_return_date: item?.sales_return_date || "—",
+                  return_remarks: item?.return_remarks || "—",
                   salesOrderNo: item?.salesOrderNo,
                   region_Name: item?.region_Name,
                   store_Name: item?.store_Name,
@@ -739,7 +831,13 @@ const SalesReportAll = () => {
                   sales_type: item?.sales_type,
                   customer_name: item?.customer_name,
                   customer_number: item?.customer_number,
+                  customer_CID: item?.customer_CID,
+                  phone_Number: item?.phone_Number,
                   customer_account_code: item?.inventory_item_Number,
+                  serial_number: item?.serial_number || "—",
+                  sales_return_pos_no: item?.sales_return_pos_no || "—",
+                  sales_return_date: item?.sales_return_date || "—",
+                  return_remarks: item?.return_remarks || "—",
                   salesOrderNo: item?.salesOrderNo,
                   region_Name: item?.region_Name,
                   store_Name: item?.store_Name,
@@ -1903,11 +2001,19 @@ const SalesReportAll = () => {
       setIsLoading(false);
     }
   };
+  const resetFilters = () => {
+    const defaults = defaultFilters(userDetails);
+    scope.setMode("office");
+    scope.setRegionId("");
+    setParams(defaults);
+    fetchSalesAllReport(defaults, { isRegional: false });
+  };
   useEffect(() => {
     fetchSalesType();
     fetchReportsType();
     fetchRegionsOrExtensions();
     fetchItemsList();
+    fetchRevenueHeads();
     fetchSalesAllReport();
   }, []);
   const salesTypeHandle = (e) => {
@@ -1955,7 +2061,7 @@ const SalesReportAll = () => {
     }));
   };
   const exportJsonToPdfHandle = () => {
-    const doc = new jsPDF();
+    const doc = new jsPDF({ orientation: "landscape" });
     autoTable(doc, {
       head: [
         [
@@ -1963,6 +2069,11 @@ const SalesReportAll = () => {
           "Sales Type",
           "Customer Name",
           "Customer Number",
+          "Customer CID No.",
+          "Phone Number",
+          "Revenue Amount",
+          "GST Amount",
+          "Receivable Amount",
           "Sales Order No.",
           "Region",
           "Office",
@@ -1974,9 +2085,14 @@ const SalesReportAll = () => {
         item?.["sales_type"],
         item?.["customer_name"],
         item?.["customer_number"],
+        item?.["customer_CID"],
+        item?.["phone_Number"],
+        item?.["gross_amount"],
+        item?.["tax_Amount"],
+        item?.["net_amount"],
         item?.["sales_order_no"],
         item?.["region_Name"],
-        item?.["office"],
+        item?.["store_Name"],
         item?.["revenue_head"],
       ]),
       styles: {
@@ -1991,7 +2107,26 @@ const SalesReportAll = () => {
     doc.save("Sales All-Report");
   };
 
-  const columns = sales_report_all_columns(isMdUp);
+  const columns = scope.isRegional
+    ? [{ field: "store_Name", headerName: "Office", width: 200, valueGetter: (params) => params.row?.isTitle || params.row?.isSubTitle ? "" : params.row?.store_Name || "—" }, ...sales_report_all_columns(isMdUp)]
+    : sales_report_all_columns(isMdUp);
+
+  const exportSalesExcel = () => {
+    const excelRows = salesAllReport.map(toSalesExcelRow);
+    const worksheet = XLSX.utils.json_to_sheet(excelRows);
+    const lastColIndex = excelRows.length ? Object.keys(excelRows[0]).length - 1 : 0;
+    const merges = [];
+    salesAllReport.forEach((row, index) => {
+      if (row.isTitle && lastColIndex > 0) {
+        const sheetRow = index + 1; // row 0 is the header row
+        merges.push({ s: { r: sheetRow, c: 0 }, e: { r: sheetRow, c: lastColIndex } });
+      }
+    });
+    if (merges.length) worksheet["!merges"] = merges;
+    const workbook = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(workbook, worksheet, "Sheet1");
+    XLSX.writeFile(workbook, "Sales All-Report.xlsx");
+  };
 
   return (
     <>
@@ -2004,11 +2139,10 @@ const SalesReportAll = () => {
           >
             <Box sx={{ width: "100%" }}>
               <Grid container spacing={2} alignItems="center">
-                <Grid item container spacing={1} alignItems="center">
-                  <Grid item xs={12} md={2}>
+                <Grid item container spacing={2} alignItems="center">
+                  <Grid item xs={12} sm={6} md={2}>
                     <FormControl
                       fullWidth
-                      size="small"
                       sx={{ background: "#fff" }}
                     >
                       <InputLabel id="report-type-select-label">
@@ -2029,10 +2163,9 @@ const SalesReportAll = () => {
                       </Select>
                     </FormControl>
                   </Grid>
-                  <Grid item xs={12} md={2}>
+                  <Grid item xs={12} sm={6} md={2}>
                     <FormControl
                       fullWidth
-                      size="small"
                       sx={{ background: "#fff" }}
                     >
                       <InputLabel id="sales-type-select-label">
@@ -2053,8 +2186,8 @@ const SalesReportAll = () => {
                       </Select>
                     </FormControl>
                   </Grid>
-                  <Grid item xs={12} md={2}>
-                    <FormControl>
+                  <Grid item xs={12} sm={6} md={2}>
+                    <FormControl fullWidth>
                       <LocalizationProvider dateAdapter={AdapterDayjs}>
                         <DatePicker
                           label="From Date"
@@ -2065,8 +2198,8 @@ const SalesReportAll = () => {
                       </LocalizationProvider>
                     </FormControl>
                   </Grid>
-                  <Grid item xs={12} md={2}>
-                    <FormControl>
+                  <Grid item xs={12} sm={6} md={2}>
+                    <FormControl fullWidth>
                       <LocalizationProvider dateAdapter={AdapterDayjs}>
                         <DatePicker
                           label="To Date"
@@ -2078,7 +2211,19 @@ const SalesReportAll = () => {
                       </LocalizationProvider>
                     </FormControl>
                   </Grid>
-                  <Grid item xs={12} md={2}>
+                  <Grid item xs={12} md={4}>
+                    <ReportScopePicker
+                      scope={scope}
+                      token={access_token}
+                      horizontal
+                      disabled={isLoading || !mayChooseLocation}
+                      onChange={() => {
+                        setParams((prev) => ({ ...prev, extension: "",
+                          fieldAssistant: "", fieldAssistantLabel: "ALL" }));
+                        setSalesAllReport([]);
+                        setPrintData([]);
+                      }}
+                    >
                     <Autocomplete
                       disablePortal
                       onChange={regionOrExtensionHandle}
@@ -2091,20 +2236,18 @@ const SalesReportAll = () => {
                         })) || []),
                       ]}
                       renderInput={(params) => (
-                        <TextField {...params} label="Region/Extension" />
+                        <TextField {...params} label="Office" />
                       )}
-                      disabled={
-                        userDetails?.roleName === "Administrator" ||
-                        userDetails?.roleName === "General Manager" ||
-                        userDetails?.roleName === "Regional Manager" ||
-                        userDetails?.roleName === "Regional Accountant"
-                          ? false
-                          : true
-                      }
+                      disabled={isLoading || !mayChooseLocation}
                     />
+                    </ReportScopePicker>
                   </Grid>
-                  <Grid item xs={12} md={2}>
-                    <Autocomplete
+                  <Grid item xs={12} sm={6} md={3}>
+                    {scope.isRegional ? (
+                      <TextField fullWidth label="Locator" value={params.fieldAssistant} placeholder="ALL"
+                        onChange={(event) => setParams((prev) => ({ ...prev, fieldAssistant: event.target.value }))}
+                      />
+                    ) : <Autocomplete
                       disablePortal
                       options={[
                         ...(locatorsNameList?.map((item) => ({
@@ -2117,9 +2260,9 @@ const SalesReportAll = () => {
                       renderInput={(params) => (
                         <TextField {...params} label="Field Assistant" />
                       )}
-                    />
+                    />}
                   </Grid>
-                  <Grid item xs={12} md={4}>
+                  <Grid item xs={12} sm={6} md={4}>
                     <Autocomplete
                       disablePortal
                       options={[
@@ -2136,10 +2279,22 @@ const SalesReportAll = () => {
                       )}
                     />
                   </Grid>
-                  <Grid item xs={0.5}>
-                    <Button variant="contained" onClick={fetchSalesAllReport}>
+                  <Grid item xs={12} sm={6} md={3}>
+                    <Autocomplete
+                      disablePortal
+                      disableClearable
+                      options={["ALL", ...revenueHeads.map((item) => item?.code).filter((code) => code && code !== "ALL")]}
+                      value={params.revenueHead}
+                      onChange={(_, value) => setParams((prev) => ({ ...prev, revenueHead: value || "ALL" }))}
+                      renderInput={(inputParams) => <TextField {...inputParams} label="Revenue Head" />}
+                    />
+                  </Grid>
+                  <Grid item xs={12} sm={6} md={2} sx={{ display: "flex", gap: 1 }}>
+                    <Button variant="contained" onClick={() => fetchSalesAllReport()}
+                      disabled={isLoading || (scope.isRegional ? !scope.regionId : !params.extension)}>
                       Search
                     </Button>
+                    <Button variant="outlined" onClick={resetFilters} disabled={isLoading}>Reset</Button>
                   </Grid>
                 </Grid>
                 <Grid
@@ -2148,9 +2303,7 @@ const SalesReportAll = () => {
                   sx={{ display: "flex", justifyContent: "flex-end" }}
                 >
                   <PrintSection
-                    exportExcel={() =>
-                      exportToExcel(printData, "Sales All-Report")
-                    }
+                    exportExcel={exportSalesExcel}
                     exportPdf={exportJsonToPdfHandle}
                     handlePrint={reactToPrintFn}
                   />

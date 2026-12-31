@@ -20,6 +20,7 @@ const SSOLogin = () => {
   const [severity, setSeverity] = useState("info");
 
   const fetchUserDetails = async (username) => {
+    localStorage.removeItem("userDetails");
     const res = await Route(
       "GET",
       `/Common/fetchUserDtls?userId=${username}`,
@@ -27,8 +28,9 @@ const SSOLogin = () => {
       null,
       null
     );
-    if (res?.status === 200) {
-      localStorage.setItem("userDetails", JSON.stringify(res?.data));
+    if (res?.status === 200 && res.data?.roleName) {
+      localStorage.setItem("userDetails", JSON.stringify(res.data));
+      return true;
     }
   };
   const ssoAuth = async (token) => {
@@ -66,7 +68,12 @@ const SSOLogin = () => {
             null
           );
           if (roleResponse?.status === 200) {
-            fetchUserDetails(response?.data?.empID);
+            if (!(await fetchUserDetails(response?.data?.empID))) {
+              setMessage("Could not load your role. Please sign in again.");
+              setSeverity("error");
+              setOpen(true);
+              return;
+            }
             localStorage.setItem("username", response?.data?.empID);
             localStorage.setItem("access_token", res?.data?.access_token);
             localStorage.setItem("refresh_token", res?.data?.refresh_token);

@@ -109,7 +109,6 @@ const SAPTransferOrder = () => {
           qty: item?.Qnty || 0,
         })),
       }));
-      //   console.log(parsed[0]);
     };
 
     reader?.readAsArrayBuffer(file);
@@ -117,7 +116,6 @@ const SAPTransferOrder = () => {
   // 2️⃣ Update state when a cell is edited and committed
   const handleProcessRowUpdate = useCallback(
     (newRow, oldRow) => {
-      //   console.log(newRow, oldRow);
       setData((prev) => ({
         ...prev,
         transferOrderItemDTOList: prev.transferOrderItemDTOList.map((row) =>
@@ -131,7 +129,6 @@ const SAPTransferOrder = () => {
   const createHandle = async () => {
     setIsLoading(true);
     try {
-      console.log(data);
       const res = await Route(
         "POST",
         `/transferOrder/createSAPTransferOrder`,
@@ -139,7 +136,6 @@ const SAPTransferOrder = () => {
         data,
         null
       );
-      //   console.log(res);
       if (res?.status === 200) {
         setNotificationMsg("Created SAP Transfer Order Successfully");
         setSeverity("success");

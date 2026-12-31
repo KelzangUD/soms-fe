@@ -3,7 +3,8 @@ import Nav from "../layout/dashboard/Nav";
 import SideNav from "../layout/dashboard/SideNav";
 import Footer from "../layout/Footer";
 import { Box, Paper, Stack } from "@mui/material";
-import { Routes, Route } from "react-router-dom";
+import { canOpenModule } from "../util/PermissionUtil";
+import { Routes, Route, Navigate } from "react-router-dom";
 import Profile from "./home/Profile";
 import Dashboard from "./home/Dashboard";
 import WorkStructures from "./home/WorkStructures";
@@ -15,6 +16,8 @@ import Inventory from "./home/Inventory";
 import Reports from "./home/Reports";
 import EBSReports from "./home/EBSReport";
 import Setting from "./home/Setting";
+import WarrantyManagement from "./home/WarrantyManagement";
+import Booking from "../views/pos_management/Booking";
 import ChangePassword from "./home/ChangePassword";
 import { styled } from "@mui/material/styles";
 import bg from "../assets/images/bg.png";
@@ -53,12 +56,15 @@ const Home = () => {
               <Route path="/work-structures/*" element={<WorkStructures />} />
               <Route path="/employee/*" element={<Employee />} />
               <Route path="/pos-management/*" element={<POSManagement />} />
-              <Route path="/collections/*" element={<Collections />} />
-              <Route path="/purchase/*" element={<Purchase />} />
+              <Route path="/collections/*" element={canOpenModule("Collections") ? <Collections /> : <Navigate replace to="/home/dashboard" />} />
+              <Route path="/purchase/*" element={canOpenModule("Purchase") ? <Purchase /> : <Navigate replace to="/home/dashboard" />} />
               <Route path="/inventory/*" element={<Inventory />} />
               <Route path="/reports/*" element={<Reports />} />
               <Route path="/ebs-reports/*" element={<EBSReports />} />
               <Route path="/setting/*" element={<Setting />} />
+              <Route path="/booking/booking-details" element={<Booking />} />
+              <Route path="/booking" element={<Booking />} />
+              <Route path="/warranty-management/*" element={<WarrantyManagement />} />
             </Routes>
           </Item>
           <Footer />

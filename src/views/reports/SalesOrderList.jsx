@@ -102,7 +102,7 @@ const SalesOrderList = () => {
                       )}
                       disabled={
                         userDetails?.roleName === "Administrator" ||
-                        userDetails?.roleName === "General Manager"
+                        ["General Manager", "Marketing Officer"].includes(userDetails?.roleName)
                           ? false
                           : true
                       }

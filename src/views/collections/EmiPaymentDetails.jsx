@@ -44,6 +44,18 @@ const EmiPaymentDetails = ({ setOpen, details }) => {
     paymentLinesDetails: [],
   });
   const [paymentAmount, setPaymentAmount] = useState(null);
+  const installmentDetails = [
+    ...(details?.monthlyInstallmentDetailsList || []),
+  ].sort((first, second) => {
+    const firstIsUnpaid = first?.paymentStatus === "UnPaid";
+    const secondIsUnpaid = second?.paymentStatus === "UnPaid";
+
+    if (firstIsUnpaid !== secondIsUnpaid) {
+      return firstIsUnpaid ? -1 : 1;
+    }
+
+    return (second?.installmentId || 0) - (first?.installmentId || 0);
+  });
   const paymentAllActionHandle = (e, row) => {
     setEmiPaymentDetails((prev) => ({
       ...prev,
@@ -385,7 +397,7 @@ const EmiPaymentDetails = ({ setOpen, details }) => {
                               </TableRow>
                             </TableHead>
                             <TableBody>
-                              {details?.monthlyInstallmentDetailsList?.map(
+                              {installmentDetails.map(
                                 (row, index) => (
                                   <TableRow key={index}>
                                     <TableCell>{index + 1}</TableCell>

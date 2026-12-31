@@ -34,6 +34,8 @@ const UpdateTransferOrder = ({
   setOpen,
   fetchTransferOrderList,
   transferOrderDetails,
+  destinationOnly = false,
+  onUpdateSuccess,
 }) => {
   const empID = localStorage.getItem("username");
   const access_token = localStorage.getItem("access_token");
@@ -42,6 +44,8 @@ const UpdateTransferOrder = ({
     transferType,
     modeOfTransport,
     fromSubInventory,
+    fetchTrasnferOrderToLocator,
+    transferOrderToLocator,
     validateSerialNumberWithLocator,
   } = useCommon();
   const [showNotification, setShowNofication] = useState(false);
@@ -49,8 +53,6 @@ const UpdateTransferOrder = ({
   const [severity, setSeverity] = useState("info");
   const [fromLocator, setFromLocator] = useState([]);
   const [toStore, setToStore] = useState([]);
-  const [toSubInventory, setToSubInventory] = useState([]);
-  const [toLocator, setToLocator] = useState([]);
   const [itemList, setItemList] = useState([]);
   const [file, setFile] = useState(null);
   const [parameters, setParameters] = useState({
@@ -63,6 +65,7 @@ const UpdateTransferOrder = ({
     transfer_From_Locator: "",
     transfer_To_Name: "",
     transfer_To: "",
+    selectedStore: null,
     transfer_To_SubInventory: "",
     transfer_To_Locator: "",
     transfer_Mode: "",
@@ -86,7 +89,8 @@ const UpdateTransferOrder = ({
         transferOrderDetails?.transfer_From_SubInventory,
       transfer_From_Locator: transferOrderDetails?.transfer_From_Locator,
       transfer_To_Name: transferOrderDetails?.transfer_To_Name,
-      transfer_To: "",
+      transfer_To: transferOrderDetails?.transfer_To,
+      selectedStore: null,
       transfer_To_SubInventory: transferOrderDetails?.transfer_To_SubInventory,
       transfer_To_Locator: transferOrderDetails?.transfer_To_Locator,
       transfer_Mode: transferOrderDetails?.transfer_Mode,
@@ -109,9 +113,37 @@ const UpdateTransferOrder = ({
   const [fromSubInv, setFromSubInv] = useState(
     transferOrderDetails?.transfer_From_SubInventory
   );
-  const [toSubInv, setToSubInv] = useState(
-    transferOrderDetails?.transfer_To_SubInventory
-  );
+  const [toSubInv, setToSubInv] = useState(transferOrderDetails?.transfer_To_SubInventory || "");
+  useEffect(() => {
+    if (!open || !transferOrderDetails) return;
+    const loadDestinationOptions = async () => {
+      const res = await Route(
+        "GET",
+        `/Common/FetchTransferToStore?StoreID=${userDetails?.storeId}&storeName=${userDetails?.regionName}&transferType=${transferOrderDetails?.transfer_Type}`,
+        null,
+        null,
+        null
+      );
+      if (res?.status === 200) {
+        const stores = res?.data || [];
+        setToStore(stores);
+        const selected = stores.find(
+          (store) =>
+            String(store?.toStoreId) === String(transferOrderDetails?.transfer_To) ||
+            store?.toStoreName === transferOrderDetails?.transfer_To_Name
+        );
+        if (selected) {
+          setParameters((prev) => ({
+            ...prev,
+            transfer_To: Number(selected.toStoreId),
+            transfer_To_Name: selected.toStoreName,
+            selectedStore: selected,
+          }));
+        }
+      }
+    };
+    loadDestinationOptions();
+  }, [open, transferOrderDetails, userDetails?.storeId, userDetails?.regionName]);
   const fetchFromLocator = async () => {
     const res = await Route(
       "GET",
@@ -125,28 +157,32 @@ const UpdateTransferOrder = ({
     }
   };
   const fetchToLocator = async (id) => {
-    const res = await Route(
-      "GET",
-      `/Common/FetchLocator?userId=${empID}&subInventory=${toSubInv}`,
-      null,
-      null,
-      null
-    );
-    if (res?.status === 200) {
-      setToLocator(res?.data);
-    }
+    await fetchTrasnferOrderToLocator(parameters?.transfer_To, id || toSubInv);
   };
-  const fetchToStore = async () => {
-    const res = await Route(
-      "GET",
-      `/Common/FetchStore?userId=${empID}`,
-      null,
-      null,
-      null
-    );
-    if (res?.status === 200) {
-      setToStore(res?.data);
-    }
+
+  const toStoreHandle = (store) => {
+    setParameters((prev) => ({
+      ...prev,
+      selectedStore: store,
+      transfer_To: Number(store?.toStoreId),
+      transfer_To_Name: store?.toStoreName,
+      transfer_To_SubInventory: "",
+      transfer_To_Locator: "",
+    }));
+    setToSubInv("");
+  };
+  const toSubInventoryHandle = (event) => {
+    const value = event.target.value;
+    setToSubInv(value);
+    setParameters((prev) => ({
+      ...prev,
+      transfer_To_SubInventory: value,
+      transfer_To_Locator: "",
+    }));
+    fetchTrasnferOrderToLocator(parameters?.transfer_To, value);
+  };
+  const toLocatorHandle = (event) => {
+    setParameters((prev) => ({ ...prev, transfer_To_Locator: event.target.value }));
   };
   const fetchAllItems = async () => {
     const res = await Route("GET", `/Common/FetchAllItems`, null, null, null);
@@ -156,13 +192,14 @@ const UpdateTransferOrder = ({
   };
 
   useEffect(() => {
-    fetchToStore();
     fetchAllItems();
   }, []);
   useEffect(() => {
-    fetchFromLocator();
-    fetchToLocator();
-  }, [fromSubInv, toSubInv]);
+    if (fromSubInv) fetchFromLocator();
+  }, [fromSubInv]);
+  useEffect(() => {
+    if (parameters?.transfer_To && toSubInv) fetchToLocator(toSubInv);
+  }, [parameters?.transfer_To, toSubInv]);
 
   const transferOrderDateHandle = (e) => {
     setParameters((prev) => ({
@@ -190,10 +227,12 @@ const UpdateTransferOrder = ({
     }));
   };
   const descriptionHandle = (e, value) => {
+    setSerialInputDisabled(!value || value.serial_controlled === "N");
     if (value === null) {
       setTransferOrderDTOList((prev) => ({
         ...prev,
         item_Description: "",
+        item_Serial_Number: "",
         item_Number: "",
         uom: "",
       }));
@@ -201,11 +240,11 @@ const UpdateTransferOrder = ({
       setTransferOrderDTOList((prev) => ({
         ...prev,
         item_Description: value?.label,
+        item_Serial_Number: "",
         item_Number: value?.item_Number,
         uom: value?.uom,
         is_Received: 0,
       }));
-      setSerialInputDisabled(value?.serial_controlled === "N" ? true : false);
     }
   };
   const serialNumberHandle = (e) => {
@@ -226,31 +265,33 @@ const UpdateTransferOrder = ({
       setSeverity("info");
       setShowNofication(true);
     } else {
-      const validation = await validateSerialNumberWithLocator(
-        transferOrderItemDTOList?.item_Serial_Number,
-        transferOrderItemDTOList?.item_Number
-      );
-      if (validation !== "True") {
-        setNotificationMsg(validation === "False" ? "Serial number does not match the selected item or is not on hand at this location." : validation);
-        setSeverity("info");
-        setShowNofication(true);
-      } else {
-        setParameters((prev) => ({
-          ...prev,
-          transferOrderItemDTOList: [
-            ...prev.transferOrderItemDTOList,
-            transferOrderItemDTOList,
-          ],
-        }));
-        setTransferOrderDTOList((prev) => ({
-          ...prev,
-          item_Description: "",
-          item_Number: "",
-          item_Serial_Number: "",
-          uom: "",
-          qty: "",
-        }));
+      if (!serialInputDisabled) {
+        const validation = await validateSerialNumberWithLocator(
+          transferOrderItemDTOList.item_Serial_Number,
+          transferOrderItemDTOList.item_Number
+        );
+        if (!validation.valid) {
+          setNotificationMsg(validation.message);
+          setSeverity("error");
+          setShowNofication(true);
+          return;
+        }
       }
+      setParameters((prev) => ({
+        ...prev,
+        transferOrderItemDTOList: [
+          ...prev.transferOrderItemDTOList,
+          transferOrderItemDTOList,
+        ],
+      }));
+      setTransferOrderDTOList((prev) => ({
+        ...prev,
+        item_Description: "",
+        item_Number: "",
+        item_Serial_Number: "",
+        uom: "",
+        qty: "",
+      }));
     }
   };
   const deleteHandle = (params) => {
@@ -308,15 +349,21 @@ const UpdateTransferOrder = ({
     e.preventDefault();
     const res = await Route(
       "PUT",
-      `/transferOrder/updateTransferOrderDetails`,
+      `/transferOrder/${destinationOnly ? "updateShippedTransferOrderDetails" : "updateTransferOrderDetails"}`,
       access_token,
       parameters,
       null
     );
     if (res?.status === 200 && res?.data?.success === true) {
-      setSeverity("success");
-      setNotificationMsg(res?.data?.responseText);
-      setShowNofication(true);
+      const successMessage =
+        res?.data?.responseText || "Transfer order updated successfully.";
+      if (onUpdateSuccess) {
+        onUpdateSuccess(successMessage);
+      } else {
+        setSeverity("success");
+        setNotificationMsg(successMessage);
+        setShowNofication(true);
+      }
       setParameters((prev) => ({
         ...prev,
         transfer_Date: dateFormatterTwo(new Date()),
@@ -391,6 +438,7 @@ const UpdateTransferOrder = ({
                       label="Transfer Order Create Date"
                       value={dayjs(parameters?.transfer_Date)}
                       onChange={transferOrderDateHandle}
+                      disabled={destinationOnly}
                     />
                   </LocalizationProvider>
                 </FormControl>
@@ -433,34 +481,41 @@ const UpdateTransferOrder = ({
                   value={parameters?.transfer_From_Locator}
                 />
               </Grid>
-              <Grid item xs={3} paddingRight={1}>
-                <TextField
-                  id="to_store"
-                  label="To Store"
-                  required
-                  disabled
-                  value={parameters?.transfer_To_Name}
-                />
+                 <Grid item xs={3} paddingRight={1}>
+                <FormControl fullWidth>
+                  <InputLabel id="update-to-store-label">To Store*</InputLabel>
+                  <Select labelId="update-to-store-label" id="update-to-store" label="To Store*" value={parameters?.selectedStore || ""} onChange={(event) => toStoreHandle(event.target.value)}>
+                    {toStore?.map((store) => <MenuItem value={store} key={store?.toStoreId}>{store?.toStoreName}</MenuItem>)}
+                  </Select>
+                </FormControl>
               </Grid>
               <Grid item xs={3}>
-                <TextField
-                  id="to_sub_inv"
-                  label="To Sub-Inventory"
-                  required
-                  disabled
-                  value={parameters?.transfer_To_SubInventory}
-                />
+                <FormControl fullWidth>
+                  <InputLabel id="update-to-sub-inventory-label">To Sub-Inventory*</InputLabel>
+                  <Select labelId="update-to-sub-inventory-label" id="update-to-sub-inventory" label="To Sub-Inventory*" value={parameters?.transfer_To_SubInventory || ""} onChange={toSubInventoryHandle}>
+                    {fromSubInventory?.map((item) => <MenuItem value={item?.id} key={item?.id}>{item?.id}</MenuItem>)}
+                  </Select>
+                </FormControl>
               </Grid>
             </Grid>
             <Grid item container xs={12} paddingY={2}>
               <Grid item xs={3} paddingRight={1}>
-                <TextField
-                  id="to_locator"
-                  label="To Locator"
-                  required
-                  disabled
-                  value={parameters?.transfer_To_Locator}
-                />
+                <FormControl fullWidth>
+                  <InputLabel id="update-to-locator-label">To Locator*</InputLabel>
+                  <Select
+                    labelId="update-to-locator-label"
+                    id="update-to-locator"
+                    label="To Locator*"
+                    value={parameters?.transfer_To_Locator || ""}
+                    onChange={toLocatorHandle}
+                  >
+                    {transferOrderToLocator?.map((item) => (
+                        <MenuItem value={item?.id} key={item?.id}>
+                          {item?.id}
+                        </MenuItem>
+                    ))}
+                  </Select>
+                </FormControl>
               </Grid>
               <Grid item xs={3} paddingRight={1}>
                 <FormControl>
@@ -473,6 +528,7 @@ const UpdateTransferOrder = ({
                     label="Mode Of Transport"
                     onChange={transferModeHandle}
                     value={parameters?.transfer_Mode}
+                    disabled={destinationOnly}
                   >
                     {modeOfTransport?.map((item) => (
                       <MenuItem value={item?.type} key={item?.id}>
@@ -489,6 +545,7 @@ const UpdateTransferOrder = ({
                   required
                   onChange={vehicleNoHandle}
                   value={parameters?.vehicle_Number}
+                  disabled={destinationOnly}
                 />
               </Grid>
               <Grid item xs={3}>
@@ -497,10 +554,11 @@ const UpdateTransferOrder = ({
                   label="Remarks"
                   onChange={remarksHandle}
                   value={parameters?.remarks}
+                  disabled={destinationOnly}
                 />
               </Grid>
             </Grid>
-            <Grid item xs={12}>
+            {!destinationOnly && <Grid item xs={12}>
               <Grid
                 container
                 paddingY={1}
@@ -532,8 +590,8 @@ const UpdateTransferOrder = ({
                   </IconButton>
                 </Grid>
               </Grid>
-            </Grid>
-            <Grid item container xs={12} paddingY={2}>
+            </Grid>}
+            {!destinationOnly && <Grid item container xs={12} paddingY={2}>
               <Grid item xs={3} paddingRight={1}>
                 <Autocomplete
                   disablePortal
@@ -599,7 +657,7 @@ const UpdateTransferOrder = ({
                   </IconButton>
                 </Grid>
               </Grid>
-            </Grid>
+            </Grid>}
             <Grid item container alignItems="center" xs={12} paddingY={2}>
               <div
                 style={{
@@ -616,7 +674,11 @@ const UpdateTransferOrder = ({
                       id: index,
                     })
                   )}
-                  columns={item_columns}
+                  columns={
+                    destinationOnly
+                      ? item_columns.filter((column) => column.field !== "action")
+                      : item_columns
+                  }
                   initialState={{
                     pagination: {
                       paginationModel: { page: 0, pageSize: 5 },
@@ -660,3 +722,6 @@ const UpdateTransferOrder = ({
 };
 
 export default UpdateTransferOrder;
+
+
+
