@@ -36,12 +36,17 @@ const TransferOrders = () => {
   const [isLoading, setIsLoading] = useState(false);
   const [deleteOrderNo, setDeleteOrderNo] = useState(null);
   const [isDeleting, setIsDeleting] = useState(false);
+  const updateSuccessHandle = (message) => {
+    setNotificationMsg(message);
+    setSeverity("success");
+    setShowNotification(true);
+  };
   const selectedOrder = viewTransferOrderList.find(
     (order) => order.transfer_order_no === deleteOrderNo
   );
 
-  const fetchTransferOrderList = async () => {
-    setIsLoading(true);
+  const fetchTransferOrderList = async (showLoader = true) => {
+    if (showLoader) setIsLoading(true);
     try {
       const res = await Route(
         "GET",
@@ -67,7 +72,7 @@ const TransferOrders = () => {
       setSeverity("error");
       setShowNotification(true);
     } finally {
-      setIsLoading(false);
+      if (showLoader) setIsLoading(false);
     }
   };
 
@@ -89,7 +94,7 @@ const TransferOrders = () => {
       setSeverity("success");
       setNotificationMsg(res.data?.responseText || "Transfer order deleted.");
       setShowNotification(true);
-      await fetchTransferOrderList();
+      await fetchTransferOrderList(false);
     } catch (err) {
       setSeverity("error");
       setNotificationMsg(
@@ -310,8 +315,9 @@ const TransferOrders = () => {
         <UpdateTransferOrder
           open={edit}
           setOpen={setEdit}
-          fetchTransferOrderList={fetchTransferOrderList}
+          fetchTransferOrderList={() => fetchTransferOrderList(false)}
           transferOrderDetails={transferOrderDetails}
+          onUpdateSuccess={updateSuccessHandle}
         />
       )}
       <Dialog
